@@ -1,0 +1,543 @@
+{
+ "_note": "Recorded from a Holodeck VCF 9.1 lab on 2026-11-30 (wld03-a's vCenter was off), trimmed to the fields the tool reads.",
+ "/v1/domains": [
+  {
+   "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+   "name": "mgmt-a",
+   "type": "MANAGEMENT",
+   "vcenters": [
+    {
+     "id": "66cd9bad-4d6e-4852-9ada-238c503184b2",
+     "fqdn": "vc-mgmt-a.site-a.vcf.lab"
+    }
+   ],
+   "vspClusters": [
+    {
+     "id": "b908d531-7f6e-4889-9a3a-dac944773057",
+     "platformFqdn": "vsp-01a.site-a.vcf.lab",
+     "vspClusterId": "7b8eb8dc-22b1-4cf4-9b93-c0cfe62bcf98",
+     "type": "MANAGEMENT"
+    },
+    {
+     "id": "7ffde206-6e43-4458-9f2d-3b965d6374a0",
+     "platformFqdn": "auto-platform-a.site-a.vcf.lab",
+     "vspClusterId": "c46a7100-79e6-46c4-b500-1b6f42b24a70",
+     "type": "CONSUMPTION"
+    }
+   ],
+   "ssoName": "vsphere.local",
+   "clusters": [
+    {
+     "id": "e63499ca-ae8f-4140-8989-c59338d80c8e",
+     "name": "cluster-mgmt-01a"
+    }
+   ],
+   "nsxtCluster": {
+    "id": "9174ecb7-7f30-4612-b98d-a3c93d275726",
+    "vipFqdn": "nsx-mgmt-a.site-a.vcf.lab"
+   }
+  },
+  {
+   "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+   "name": "wld01-a",
+   "type": "VI",
+   "vcenters": [
+    {
+     "id": "9a8e03a5-c9a9-4437-b6d6-b42c78df2575",
+     "fqdn": "vc-wld01-a.site-a.vcf.lab"
+    }
+   ],
+   "vspClusters": [],
+   "ssoName": "vsphere.local",
+   "clusters": [
+    {
+     "id": "1207038a-4e1f-4106-bdb7-39d11e261b13",
+     "name": "cluster-wld01-01a"
+    }
+   ],
+   "nsxtCluster": {
+    "id": "9237380c-2cdc-4ccb-a5e7-738859f6120c",
+    "vipFqdn": "nsx-wld01-a.site-a.vcf.lab"
+   }
+  },
+  {
+   "id": "3e994f38-5c3e-431d-8d72-cf58ab1b2f6e",
+   "name": "wld03-a",
+   "type": "VI",
+   "vcenters": [
+    {
+     "id": "4a6dbc46-d839-4b76-aa04-8a22e136f281",
+     "fqdn": "vc-wld03-a.site-a.vcf.lab"
+    }
+   ],
+   "vspClusters": [],
+   "clusters": [
+    {
+     "id": "7e492b98-0e1d-4ae9-a6a7-adec67d76a41",
+     "name": "UNKNOWN"
+    }
+   ],
+   "nsxtCluster": {
+    "id": "40d17a60-747c-41f3-a880-240afb53c5f8",
+    "vipFqdn": "nsx-shared-a.site-a.vcf.lab"
+   }
+  }
+ ],
+ "/v1/clusters": [
+  {
+   "id": "1207038a-4e1f-4106-bdb7-39d11e261b13",
+   "name": "cluster-wld01-01a",
+   "primaryDatastoreType": "VSAN",
+   "domain": {
+    "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+    "name": "wld01-a",
+    "type": "VI"
+   },
+   "hosts": [
+    {
+     "id": "784ed9dd-0a84-47c9-bcd4-386fe68ee251"
+    },
+    {
+     "id": "a9f81b34-5afe-4445-8f83-741b0be8fc1f"
+    },
+    {
+     "id": "e17dcf04-6956-4141-9432-0b5cdc7e2bda"
+    }
+   ],
+   "isStretched": false
+  },
+  {
+   "id": "7e492b98-0e1d-4ae9-a6a7-adec67d76a41",
+   "primaryDatastoreType": "VSAN",
+   "domain": {
+    "id": "3e994f38-5c3e-431d-8d72-cf58ab1b2f6e",
+    "name": "wld03-a",
+    "type": "VI"
+   },
+   "hosts": [
+    {
+     "id": "23283a78-d4bb-4f98-95ac-d1fc24ce4bfd"
+    },
+    {
+     "id": "88f610ad-14fc-4c7f-9393-5bf1ea2049c0"
+    },
+    {
+     "id": "dde4c163-6c4d-4c54-b766-3ad6cb4a0f39"
+    }
+   ],
+   "isStretched": false
+  },
+  {
+   "id": "e63499ca-ae8f-4140-8989-c59338d80c8e",
+   "name": "cluster-mgmt-01a",
+   "primaryDatastoreType": "VSAN",
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+    "name": "mgmt-a",
+    "type": "MANAGEMENT"
+   },
+   "hosts": [
+    {
+     "id": "00b5e0e2-b891-4485-b6a4-cac41277a873"
+    },
+    {
+     "id": "083bd919-b600-4547-8383-a076f3902d66"
+    },
+    {
+     "id": "181c0280-7132-4751-94c5-587b33b4eaf3"
+    },
+    {
+     "id": "bfafa8dd-baa0-4c24-bbde-0964613a6dd4"
+    }
+   ],
+   "isStretched": false
+  }
+ ],
+ "/v1/hosts": [
+  {
+   "id": "bfafa8dd-baa0-4c24-bbde-0964613a6dd4",
+   "fqdn": "esx-01a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.101",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.2.101",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.3.101",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+    "name": "mgmt-a"
+   },
+   "cluster": {
+    "id": "e63499ca-ae8f-4140-8989-c59338d80c8e",
+    "name": "cluster-mgmt-01a"
+   }
+  },
+  {
+   "id": "181c0280-7132-4751-94c5-587b33b4eaf3",
+   "fqdn": "esx-02a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.102",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.2.102",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.3.102",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+    "name": "mgmt-a"
+   },
+   "cluster": {
+    "id": "e63499ca-ae8f-4140-8989-c59338d80c8e",
+    "name": "cluster-mgmt-01a"
+   }
+  },
+  {
+   "id": "00b5e0e2-b891-4485-b6a4-cac41277a873",
+   "fqdn": "esx-03a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.103",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.2.103",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.3.103",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+    "name": "mgmt-a"
+   },
+   "cluster": {
+    "id": "e63499ca-ae8f-4140-8989-c59338d80c8e",
+    "name": "cluster-mgmt-01a"
+   }
+  },
+  {
+   "id": "083bd919-b600-4547-8383-a076f3902d66",
+   "fqdn": "esx-04a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.104",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.2.104",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.3.104",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+    "name": "mgmt-a"
+   },
+   "cluster": {
+    "id": "e63499ca-ae8f-4140-8989-c59338d80c8e",
+    "name": "cluster-mgmt-01a"
+   }
+  },
+  {
+   "id": "e17dcf04-6956-4141-9432-0b5cdc7e2bda",
+   "fqdn": "esx-05a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.105",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.4.101",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.5.101",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+    "name": "wld01-a"
+   },
+   "cluster": {
+    "id": "1207038a-4e1f-4106-bdb7-39d11e261b13",
+    "name": "cluster-wld01-01a"
+   }
+  },
+  {
+   "id": "784ed9dd-0a84-47c9-bcd4-386fe68ee251",
+   "fqdn": "esx-06a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.106",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.4.102",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.5.102",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+    "name": "wld01-a"
+   },
+   "cluster": {
+    "id": "1207038a-4e1f-4106-bdb7-39d11e261b13",
+    "name": "cluster-wld01-01a"
+   }
+  },
+  {
+   "id": "a9f81b34-5afe-4445-8f83-741b0be8fc1f",
+   "fqdn": "esx-07a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.1.107",
+     "type": "MANAGEMENT",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.4.103",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.5.103",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ],
+   "domain": {
+    "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+    "name": "wld01-a"
+   },
+   "cluster": {
+    "id": "1207038a-4e1f-4106-bdb7-39d11e261b13",
+    "name": "cluster-wld01-01a"
+   }
+  },
+  {
+   "id": "7c7b39af-56ad-4429-8372-173f2cc30113",
+   "fqdn": "esx-08a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ]
+  },
+  {
+   "id": "1f372524-36ea-43d5-b44b-9a3cd23f0219",
+   "fqdn": "esx-09a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ]
+  },
+  {
+   "id": "3642f3c7-26ab-4e3b-82b8-ba0c730980c0",
+   "fqdn": "esx-10a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ]
+  },
+  {
+   "id": "88f610ad-14fc-4c7f-9393-5bf1ea2049c0",
+   "fqdn": "esx-11a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.4.109",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.5.109",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ]
+  },
+  {
+   "id": "dde4c163-6c4d-4c54-b766-3ad6cb4a0f39",
+   "fqdn": "esx-12a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.4.108",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.5.108",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ]
+  },
+  {
+   "id": "23283a78-d4bb-4f98-95ac-d1fc24ce4bfd",
+   "fqdn": "esx-13a.site-a.vcf.lab",
+   "ipAddresses": [
+    {
+     "ipAddress": "10.1.4.107",
+     "type": "VSAN",
+     "ipAddressVersion": "IPv4"
+    },
+    {
+     "ipAddress": "10.1.5.107",
+     "type": "VMOTION",
+     "ipAddressVersion": "IPv4"
+    }
+   ]
+  }
+ ],
+ "/v1/nsxt-clusters": [
+  {
+   "id": "9237380c-2cdc-4ccb-a5e7-738859f6120c",
+   "vipFqdn": "nsx-wld01-a.site-a.vcf.lab",
+   "nodes": [
+    {
+     "id": "a582e692-bd85-4ee5-a829-5d55dff71b0c",
+     "fqdn": "nsx-wld01-01a.site-a.vcf.lab",
+     "name": "nsx-wld01-01a"
+    }
+   ],
+   "domains": [
+    {
+     "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+     "name": "wld01-a"
+    }
+   ]
+  },
+  {
+   "id": "9174ecb7-7f30-4612-b98d-a3c93d275726",
+   "vipFqdn": "nsx-mgmt-a.site-a.vcf.lab",
+   "nodes": [
+    {
+     "id": "66322edc-12d2-401e-bca5-eba520b09f6f",
+     "fqdn": "nsx-mgmt-01a.site-a.vcf.lab",
+     "name": "nsx-mgmt-01a"
+    }
+   ],
+   "domains": [
+    {
+     "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+     "name": "mgmt-a"
+    }
+   ]
+  },
+  {
+   "id": "40d17a60-747c-41f3-a880-240afb53c5f8",
+   "vipFqdn": "nsx-shared-a.site-a.vcf.lab",
+   "nodes": [
+    {
+     "id": "bd80189a-ab71-41d5-a258-9db1e2e7fc31",
+     "fqdn": "nsx-shared-01a.site-a.vcf.lab",
+     "name": "nsx-shared-01a"
+    }
+   ],
+   "domains": [
+    {
+     "id": "3e994f38-5c3e-431d-8d72-cf58ab1b2f6e",
+     "name": "wld03-a"
+    }
+   ]
+  }
+ ],
+ "/v1/vcenters": [
+  {
+   "id": "4a6dbc46-d839-4b76-aa04-8a22e136f281",
+   "fqdn": "vc-wld03-a.site-a.vcf.lab",
+   "domain": {
+    "id": "3e994f38-5c3e-431d-8d72-cf58ab1b2f6e",
+    "name": "wld03-a",
+    "type": "VI"
+   }
+  },
+  {
+   "id": "66cd9bad-4d6e-4852-9ada-238c503184b2",
+   "fqdn": "vc-mgmt-a.site-a.vcf.lab",
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca",
+    "name": "mgmt-a",
+    "type": "MANAGEMENT"
+   }
+  },
+  {
+   "id": "9a8e03a5-c9a9-4437-b6d6-b42c78df2575",
+   "fqdn": "vc-wld01-a.site-a.vcf.lab",
+   "domain": {
+    "id": "5e2d5a14-3f58-4572-8b4c-d53b777b40cc",
+    "name": "wld01-a",
+    "type": "VI"
+   }
+  }
+ ],
+ "/v1/sddc-managers": [
+  {
+   "id": "8b4cec0c-fccc-48df-a75a-d9ca205883ef",
+   "fqdn": "sddcmanager-a.site-a.vcf.lab",
+   "ipAddress": "10.1.1.5",
+   "domain": {
+    "id": "86a2bd39-11e3-4784-9747-09a2d4dd90ca"
+   }
+  }
+ ]
+}

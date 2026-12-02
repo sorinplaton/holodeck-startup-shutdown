@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.tmp
+# never commit lab data or secrets
+*.env
+*passwords*.json
+!tests/fixtures/passwords_example.json
+inventory.json
+power-record*.json
+job.json
+*.log

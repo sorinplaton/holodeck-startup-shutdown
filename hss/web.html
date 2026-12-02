@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holodeck startup / shutdown</title>
+<style>
+:root { --bg:#f6f7f9; --card:#fff; --fg:#1d2330; --mut:#5d6677; --line:#dde1e8; --ok:#1f7a4a; --warn:#a15c00; --bad:#b3261e; --acc:#2456c9; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14171c; --card:#1c2027; --fg:#e6e9ef; --mut:#9aa3b2; --line:#2c323c; --ok:#5fc48f; --warn:#e0a04a; --bad:#ef7b72; --acc:#7aa2ff; } }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+header { padding:16px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+h1 { font-size:18px; margin:0; }
+.note { color:var(--mut); font-size:12px; }
+main { padding:20px 24px; display:grid; gap:16px; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1.4fr); }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+.card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); margin:0 0 10px; }
+.row { display:flex; justify-content:space-between; gap:12px; padding:3px 0; border-bottom:1px dashed var(--line); }
+.row:last-child { border-bottom:0; }
+.ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+button { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+button.danger { background:var(--bad); border-color:var(--bad); color:#fff; }
+button:disabled { opacity:.5; cursor:not-allowed; }
+.actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+pre { margin:0; white-space:pre-wrap; word-break:break-word; font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; }
+#log { height:58vh; overflow:auto; }
+#plan { max-height:46vh; overflow:auto; }
+.wide { grid-column: 1 / -1; }
+table.fx { width:100%; border-collapse:collapse; font-size:13px; }
+table.fx td { padding:4px 6px; border-bottom:1px dashed var(--line); vertical-align:top; }
+.fixes label { margin-top:4px; }
+select { font:inherit; padding:6px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+label { font-size:13px; color:var(--mut); display:flex; gap:6px; align-items:center; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Holodeck startup / shutdown</h1>
+  <span class="note">Unofficial tool, not affiliated with or supported by Broadcom. For lab use only.</span>
+</header>
+<main>
+  <section class="card">
+    <h2>Status</h2>
+    <div id="job"></div>
+    <div id="errors"></div>
+    <h2 style="margin-top:14px">Lab</h2>
+    <div id="lab">reading ...</div>
+    <div class="actions">
+      <button id="pShut">Plan shutdown</button>
+      <button id="pStart">Plan start</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Plan</h2>
+    <pre id="plan" class="note">Press "Plan shutdown" or "Plan start". A plan reads the lab and changes nothing.</pre>
+    <label><input type="checkbox" id="force"> allow forced power-offs if a clean shutdown does not finish</label>
+    <div class="actions">
+      <button id="doShut" class="danger" disabled>Shut down the lab</button>
+      <button id="doStart" class="primary" disabled>Start the lab</button>
+    </div>
+  </section>
+  <section class="card wide">
+    <h2>Supervisor fix</h2>
+    <div class="actions" style="margin-top:0">
+      <select id="supDom"></select>
+      <button id="supDiag">Diagnose</button>
+    </div>
+    <div id="supRows" class="note" style="margin-top:10px">Diagnose reads the Supervisor and changes nothing. The fixes it calls for are ticked below.</div>
+    <div id="supFixes" class="fixes"></div>
+    <label><input type="checkbox" id="supRepairs"> allow repairs (control plane VM restart, vpxd, spherelet)</label>
+    <div class="actions">
+      <button id="supRun" class="danger" disabled>Apply the ticked fixes</button>
+    </div>
+  </section>
+  <section class="card wide">
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const when = t => t ? new Date(t * 1000).toLocaleString([], {timeZoneName: "short"}) : "-";
+let running = false, offset = -20000, planned = null;
+
+async function post(action, extra) {
+  const r = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json", "X-HSS": "1"},
+                                     body: JSON.stringify({action, ...(extra || {})})});
+  return [r.status, await r.json()];
+}
+
+async function status() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const j = s.job || {};
+    running = !!j.running;
+    const cls = running ? "warn" : (j.step || "").startsWith("failed") ? "bad" : Object.keys(j.errors || {}).length ? "warn" : "ok";
+    $("job").innerHTML =
+      `<div class="row"><span>Job</span><b>${esc(j.op || "-")}${running ? " (running)" : ""}</b></div>` +
+      `<div class="row"><span>Step</span><span class="${cls}">${esc(j.step || "-")}</span></div>` +
+      `<div class="row"><span>Started</span><span>${when(j.started)}</span></div>` +
+      (j.finished ? `<div class="row"><span>Finished</span><span>${when(j.finished)} (${Math.round((j.finished - j.started) / 60)} min)</span></div>` : "");
+    const errs = Object.entries(j.errors || {}).map(([k, v]) => `<div class="row"><span class="bad">${esc(k)}</span><span>${esc(v)}</span></div>`);
+    (j.forced || []).forEach(f => errs.push(`<div class="row"><span class="warn">forced off</span><span>${esc(f)}</span></div>`));
+    (j.warnings || []).forEach(w => errs.push(`<div class="row"><span class="warn">warning</span><span>${esc(w)}</span></div>`));
+    $("errors").innerHTML = errs.join("");
+    const rec = s.record || {};
+    let lab = `<div class="row"><span>Shutdown record</span><span>${rec.exists ? (rec.shutdown_done ? "complete" : "<b class='warn'>part way</b>") + ", " + when(rec.time) : "none"}</span></div>`;
+    for (const [d, hs] of Object.entries(s.domains || {})) {
+      const n = Object.values(hs), on = n.filter(x => x === "poweredOn").length;
+      lab += `<div class="row"><span>${esc(d)}</span><span class="${on ? "ok" : ""}">hosts on ${on}/${n.length}</span></div>`;
+    }
+    for (const [n, st] of Object.entries(s.outer || {})) {
+      if (!/^holo-esx/.test(n)) lab += `<div class="row"><span>${esc(n)}</span><span>${esc(st)}</span></div>`;
+    }
+    if (s.outer_error) lab += `<div class="row"><span class="bad">outer target</span><span>${esc(s.outer_error)}</span></div>`;
+    $("lab").innerHTML = lab;
+    supSetup(s.supervisors || [], s.fixes || {});
+  } catch (e) { $("job").textContent = "status not available: " + e; }
+  $("pShut").disabled = $("pStart").disabled = $("supDiag").disabled = running;
+  $("supRun").disabled = running || !diagnosed || !ticked().length;
+  $("doShut").disabled = running || planned !== "shutdown";
+  $("doStart").disabled = running || planned !== "start";
+}
+
+async function logtail() {
+  try {
+    const r = await (await fetch("/api/log?offset=" + offset)).json();
+    if (r.text) {
+      const el = $("log"), atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+      el.textContent += r.text;
+      if (el.textContent.length > 400000) el.textContent = el.textContent.slice(-300000);
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    }
+    offset = r.offset;
+  } catch (e) {}
+}
+
+async function plan(which) {
+  planned = null; status();
+  $("plan").textContent = `Reading the lab for the ${which} plan ...`;
+  const [code, r] = await post("plan-" + which);
+  $("plan").textContent = r.text || r.error || ("HTTP " + code);
+  planned = code === 200 && !/BLOCKED|refused|error:/.test(r.text || "") ? which : null;
+  if (code === 200 && !planned) $("plan").textContent += "\n\nThe plan reports a problem: fix it before running.";
+  status();
+}
+
+async function run(which) {
+  const msg = which === "shutdown" ? "Shut the whole lab down now, following the plan above?" : "Start the lab now, following the plan above?";
+  if (!confirm(msg)) return;
+  const [code, r] = await post(which, {allow_force_off: $("force").checked});
+  $("plan").textContent = code === 202 ? `${which} started: follow it in the log below.` : (r.error || "HTTP " + code);
+  planned = null; status();
+}
+
+let fixes = {}, diagnosed = null;
+const ticked = () => [...document.querySelectorAll("#supFixes input:checked")].map(x => x.value);
+
+function supSetup(doms, fx) {
+  const sel = $("supDom");
+  if (sel.options.length !== doms.length) sel.innerHTML = doms.map(d => `<option>${esc(d)}</option>`).join("");
+  if (!Object.keys(fixes).length) {
+    fixes = fx;
+    $("supFixes").innerHTML = Object.entries(fx).map(([k, f]) =>
+      `<label><input type="checkbox" value="${esc(k)}"> <b>${esc(k)}</b>&nbsp;${esc(f.what)}${f.repair ? " <i>(restart part needs allow repairs)</i>" : ""}</label>`).join("");
+    document.querySelectorAll("#supFixes input").forEach(x => x.onchange = status);
+  }
+}
+
+async function supDiagnose() {
+  const dom = $("supDom").value;
+  if (!dom) return;
+  diagnosed = null;
+  $("supRows").textContent = `Reading the ${dom} Supervisor ...`;
+  const [code, r] = await post("supervisor-diagnose", {domain: dom});
+  if (code !== 200) { $("supRows").textContent = r.error || "HTTP " + code; status(); return; }
+  const cls = {ok: "ok", warn: "warn", bad: "bad", block: "bad", info: ""};
+  $("supRows").innerHTML = `<table class="fx">` + r.rows.map(x =>
+    `<tr><td class="${cls[x.status]}">${esc(x.status.toUpperCase())}</td><td>${esc(x.check)}</td><td>${esc(x.detail)}` +
+    (x.fix ? `<br><span class="note">fix${x.fix_id ? " " + esc(x.fix_id) : ""}: ${esc(x.fix)}</span>` : "") + `</td></tr>`).join("") + `</table>`;
+  document.querySelectorAll("#supFixes input").forEach(x => x.checked = r.suggested.includes(x.value));
+  diagnosed = r.rows.some(x => x.status === "block") ? null : dom;
+  if (!diagnosed) $("supRows").innerHTML += `<p class="bad">A prerequisite is missing: start it first, then diagnose again.</p>`;
+  status();
+}
+
+async function supRun() {
+  const dom = diagnosed, f = ticked();
+  if (!dom || !f.length || $("supDom").value !== dom) return;
+  if (!confirm(`Apply ${f.join(", ")} to the ${dom} Supervisor${$("supRepairs").checked ? ", with repairs allowed" : ""}?`)) return;
+  const [code, r] = await post("supervisor-fix", {domain: dom, fixes: f, allow_repairs: $("supRepairs").checked});
+  $("supRows").textContent = code === 202 ? `Fixes started on ${dom}: follow them in the log below.` : (r.error || "HTTP " + code);
+  diagnosed = null; status();
+}
+
+$("supDiag").onclick = supDiagnose;
+$("supRun").onclick = supRun;
+$("supDom").onchange = () => { diagnosed = null; status(); };
+$("pShut").onclick = () => plan("shutdown");
+$("pStart").onclick = () => plan("start");
+$("doShut").onclick = () => run("shutdown");
+$("doStart").onclick = () => run("start");
+status(); logtail();
+setInterval(status, 10000);
+setInterval(logtail, 2000);
+</script>
+</body>
+</html>
