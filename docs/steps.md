@@ -44,7 +44,7 @@ Supervisor, VCF Automation, VCF Operations and the NSX Edges). Checked against t
 | 5 | wcp held until NSX and edges are up | Tool | See "NSX ports" in lessons learned. |
 | 6 | License server before HA | Tool | vCenter needs it for the HA change. |
 | 7 | Hanging maintenance-mode tasks cleared, HA on, HA agents checked | VCF 9.1 startup pages | vpxd restart only with `--allow-repairs`. |
-| 8 | NSX Manager (wait for cluster STABLE), edges, SDDC Manager, VCF Operations (ONLINE), runtime | VCF 9.1 "Start the Management Domain" | Each tier waits for VMware Tools; NSX waits for STABLE. |
+| 8 | SDDC Manager, NSX Manager (wait for cluster STABLE), edges, VCF Operations (ONLINE), runtime | VCF 9.1 "Start the Management Domain" | Each tier waits for VMware Tools; NSX waits for STABLE. |
 | 9 | VCF services runtime: control plane nodes, up to 5 min, then workers | KB 440862; VCF 9.1 "Start VCF Management Services" | Control plane = the nodes with the least CPU and memory. |
 | 10 | VCF Operations for networks and VCF Automation (only with `--with-automation`) powered on in the VCF Operations UI | VCF 9.1 "Start the Management Domain"; KB 444635 | At a terminal the tool asks you and checks; otherwise it powers the nodes on. |
 | 11 | NSX ports for powered-off VMs on NSX segments (`vim-cmd vmsvc/reload`), then wcp | Tool | |
