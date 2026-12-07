@@ -101,6 +101,7 @@ Not managed         nsx-gm-01a   NSX Federation Global Manager: stopped and star
 | `start [--execute] [--allow-repairs] [--with-automation]` | Ordered start from the shutdown record, or its plan. |
 | `start --cold [--execute]` | No shutdown record (a power cut): the full ordered start from the last start's record (`power-record.last.json`), leaving running what HA already restarted; without that record, router, then the nested hosts, out of maintenance mode. |
 | `status [--json]` | Job, shutdown record, power state of the Holodeck VMs. |
+| `health [--json] [--no-vks]` | Asks every appliance, both VCF runtimes and every VKS cluster to answer. Read-only. `--no-vks` skips the VKS clusters (they need the vCenter root shell). |
 | `web` | One page: status, plan, Shut down / Start, Supervisor fix, live log. Listens on 127.0.0.1 by default. |
 | `supervisor-fix <domain> [--execute] [--fix ID[,ID]] [--allow-repairs]` | Diagnose a Supervisor that did not come back (read-only), then apply the suggested or chosen fixes. `--list-fixes` lists them. See below. |
 | `vks-resume <domain>` | Unpause and uncordon what a shutdown left paused or cordoned. |
