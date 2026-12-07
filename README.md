@@ -47,21 +47,70 @@ the less obvious steps are in [docs/lessons-learned.md](docs/lessons-learned.md)
 
 ## Requirements
 
-- Python 3.11 or newer (standard library only). `pyVmomi` is optional: without it the vSAN object repair timer and
-  the stuck-task checks are skipped.
-- [`govc`](https://github.com/vmware/govmomi/releases) on the PATH, and the OpenSSH client.
-- A machine that reaches the Holodeck networks through the holorouter (for site A: `10.1.1.0/24`), for example the
-  Holodeck console VM or a jump host with a route to it.
-- The VCF passwords JSON export (layout `components[].FQDN`, `credentials[].user` / `password`). A password changed
-  since the export (for example a vCenter root password) goes in a second file with the same layout, listed first:
-  `init --passwords extra.json --passwords export.json`. vCenter locks root after three failed logins (on VCF
-  9.1 until the lock is cleared by hand), so discovery tries one root password per vCenter.
+The tool runs on a Linux machine (developed and tested on an Ubuntu jump host).
 
-## Quick start
+| Need | Detail |
+| --- | --- |
+| Network | The machine reaches the Holodeck networks through the holorouter (`10.1.1.0/24` for site A) and the outer ESXi host or vCenter. Either the Holodeck console VM or a jump host with a route to the holorouter will do. |
+| Python | 3.11 or newer, standard library only. Ubuntu 22.04 ships 3.10, which is too old; Ubuntu 24.04 and later are fine. |
+| OpenSSH client | 8.4 or newer. The tool logs in to the appliances with their passwords through `SSH_ASKPASS`, so it needs no SSH keys and no `sshpass`. |
+| `govc` | The [govmomi](https://github.com/vmware/govmomi/releases) CLI, on the `PATH` or in `~/.local/bin`. The tool talks to the outer ESXi host or vCenter through it. |
+| `pyVmomi` | Optional. Without it, the vSAN object repair timer and the stuck-task checks are skipped. |
+| `git` | To clone the repository. |
+| Outer account | A user on the outer ESXi host or vCenter that can power the Holodeck VMs on and off and, on a vCenter, migrate them. |
+| VCF passwords | The JSON export of the VCF passwords (`components[].FQDN`, `credentials[].user` and `password`). A password changed since the export, such as a vCenter root password, goes in a second file with the same layout, listed first: `init --passwords extra.json --passwords export.json`. |
+
+A vCenter 9.1 locks its root account after three failed logins, and the lock stays until it is cleared by hand.
+Discovery tries one root password per vCenter, so the passwords file must be right before the first run.
+
+## Installation
+
+These steps are for Ubuntu 24.04 or later. On another distribution, install the same packages with its own package
+manager.
+
+**1. Install the packages.** `python3-pyvmomi` is the optional one.
+
+```sh
+sudo apt update
+sudo apt install -y git python3 openssh-client python3-pyvmomi
+python3 --version     # 3.11 or newer
+ssh -V                # OpenSSH 8.4 or newer
+```
+
+The tool starts Python with `-I`, which ignores packages installed with `pip install --user`. Install `pyVmomi` with
+apt, as above, so the tool finds it.
+
+**2. Install `govc`** in `~/.local/bin`:
+
+```sh
+mkdir -p ~/.local/bin
+curl -L "https://github.com/vmware/govmomi/releases/latest/download/govc_$(uname -s)_$(uname -m).tar.gz" \
+  | tar -C ~/.local/bin -xzf - govc
+~/.local/bin/govc version
+```
+
+**3. Clone the repository and run the offline tests.** The tests replay recorded API answers, so they need no lab.
 
 ```sh
 git clone https://github.com/sorinplaton/holodeck-startup-shutdown.git
 cd holodeck-startup-shutdown
+./tools/check.sh      # ends with OK
+```
+
+**4. Copy the VCF passwords export to the machine** and make it readable by your user only:
+
+```sh
+chmod 600 ~/vcf-passwords.json
+```
+
+To update the tool later, run `git pull` in the clone. To remove it, delete the clone and the config and state
+directories listed under [Files](#files).
+
+## Quick start
+
+From the clone:
+
+```sh
 python3 -I ./holodeck-startup-shutdown        # the menu; the first run starts the setup
 ```
 
