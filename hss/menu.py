@@ -14,6 +14,7 @@ MENU = [
     ("3", "Start the lab (after a shutdown made by this tool)"),
     ("4", "Start the lab after a power cut (no shutdown record)"),
     ("5", "Status and health check (every appliance and VCF runtime asked to answer)"),
+    ("s", "VCF runtime services: every service, its own health checks and the nodes (read-only)"),
     ("6", "Supervisor check, and fixes if needed"),
     ("7", "Reactivate VKS clusters a shutdown left paused or cordoned"),
     ("8", "Discover the lab again (read-only)"),
@@ -108,6 +109,8 @@ def run(main, cfg_path=None):
                 main(base + ["status"])
                 print()
                 main(base + ["health"])
+            elif c == "s":
+                main(base + ["services"])
             elif c == "6":
                 d = _pick_domain(cfg, only_supervisor=True)
                 if d:

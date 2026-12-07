@@ -14,8 +14,8 @@ and the Holodeck VMs (holorouter, nested ESXi hosts) on the outer ESXi host or v
   Supervisor runs, the VKS clusters, the NSX Edges and VNAs, the VCF services runtime and VCF Automation, and the
   Holodeck VMs on the outer target. The result is saved as an inventory and checked again before each shutdown.
 - **Is interactive.** Run it with no arguments at a terminal and it shows a menu (setup on the first run, then plan,
-  shut down, start, cold start after a power cut, status, Supervisor check). Every action shows its plan first and
-  asks before it changes anything. Every menu entry is also a plain command, for scripts.
+  shut down, start, cold start after a power cut, status, runtime services, Supervisor check). Every action shows
+  its plan first and asks before it changes anything. Every menu entry is also a plain command, for scripts.
 - **Shuts down** in Broadcom's documented VCF 9.1 order and with the documented method for each component: each
   workload domain completely, then the management domain, then the router. VKS nodes are cordoned and clusters
   paused, wcp is stopped, VCF Automation is powered off in the VCF Operations UI (the tool asks you to, then checks),
@@ -27,6 +27,12 @@ and the Holodeck VMs (holorouter, nested ESXi hosts) on the outer ESXi host or v
   ran at shutdown, and checks the result: NSX STABLE, vCenter
   REST, Supervisor RUNNING / READY, VCF Operations ONLINE, vSAN quiet, the runtime recovered, clocks in step.
 - **Resumes**: a shutdown that stopped part way continues from its record when run again.
+- **Checks the VCF runtime services** (`services`, and as rows in `health`): every service of the VCF management
+  services runtime and of VCF Automation, with its status and version, the runtime's own health checks and its
+  nodes' conditions, read through the runtime API on port 5480. A service that is not Running, a failing critical
+  check or a node that is not Ready or reports a problem (disk, memory or PID pressure, I/O error, XFS shutdown,
+  kernel deadlock) counts as down. A failing noncritical check is a warning: it is shown, but it never blocks a
+  shutdown or fails a start.
 
 Each step and the Broadcom document or KB it follows is listed in [docs/steps.md](docs/steps.md). The problems behind
 the less obvious steps are in [docs/lessons-learned.md](docs/lessons-learned.md).
@@ -150,8 +156,9 @@ Not managed         nsx-gm-01a   NSX Federation Global Manager: stopped and star
 | `start [--execute] [--allow-repairs] [--with-automation]` | Ordered start from the shutdown record, or its plan. |
 | `start --cold [--execute]` | No shutdown record (a power cut): the full ordered start from the last start's record (`power-record.last.json`), leaving running what HA already restarted; without that record, router, then the nested hosts, out of maintenance mode. |
 | `status [--json]` | Job, shutdown record, power state of the Holodeck VMs. |
-| `health [--json] [--no-vks]` | Asks every appliance, both VCF runtimes and every VKS cluster to answer. Read-only. `--no-vks` skips the VKS clusters (they need the vCenter root shell). |
-| `web` | One page: status, plan, Shut down / Start, Supervisor fix, live log. Listens on 127.0.0.1 by default. |
+| `health [--json] [--no-vks]` | Asks every appliance, both VCF runtimes, every runtime service and every VKS cluster to answer. Read-only. `--no-vks` skips the VKS clusters (they need the vCenter root shell). |
+| `services [runtime] [--json] [--all-checks]` | Every service of the VCF runtimes: status and version, the runtime's own health checks (the failing ones, or all with `--all-checks`) and the nodes. Read-only. Exit 1 when a runtime that is on is down; a noncritical failure is a warning. |
+| `web` | One page: status, plan, Shut down / Start, runtime services, Supervisor fix, live log. Listens on 127.0.0.1 by default. |
 | `supervisor-fix <domain> [--execute] [--fix ID[,ID]] [--allow-repairs]` | Diagnose a Supervisor that did not come back (read-only), then apply the suggested or chosen fixes. `--list-fixes` lists them. See below. |
 | `vks-resume <domain>` | Unpause and uncordon what a shutdown left paused or cordoned. |
 | `nsx-corfu <vm> [--fix]` | Check an NSX Manager's newest Corfu log segments for a torn last record. |

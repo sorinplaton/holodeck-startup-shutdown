@@ -10,6 +10,8 @@ hours with read-only filesystems: UI page 200, API 503), so each appliance is as
                    /api/v1/components and /api/v1/system/inventory/nodes answer. After a power cut a runtime answered
                    the login and 404 on everything else while its Kubernetes was down (Broadcom KB 440862). No SSH:
                    a failed sudo on a runtime node locks the account.
+  Runtime services every service of a runtime that answers (services.py): Running, its own health checks, the nodes'
+                   conditions. A failing noncritical check is "warn": shown, never counted as down.
 
 An appliance whose VM is powered off on purpose is "off", not "down".
 """
@@ -17,7 +19,7 @@ import base64
 import json
 import time
 
-from . import nsx, runtime, util
+from . import nsx, runtime, services, util
 
 
 def _basic(u, p):
@@ -112,6 +114,11 @@ def check_all(lab, vks=False):
             out[f"runtime {r['name']}"] = runtime_health(lab, r, deep=vks)
         except Exception as e:
             out[f"runtime {r['name']}"] = {"state": "unknown", "detail": f"check failed: {str(e)[-120:]}"}
+        if out[f"runtime {r['name']}"]["state"] == "ok":
+            try:
+                out.update(services.health_rows(lab, r))
+            except Exception as e:
+                out[f"{services.SERVICE_PREFIX}{r['name']}"] = {"state": "unknown", "detail": f"check failed: {str(e)[-120:]}"}
     if vks:
         for dom in lab.domains():
             if lab.has_supervisor(dom) and (out.get(f"supervisor {dom}") or {}).get("state") == "ok":
@@ -225,10 +232,15 @@ def down(res):
     return {n: x["detail"] for n, x in res.items() if x["state"] in ("down", "unknown")}
 
 
+def warnings(res):
+    return {n: x["detail"] for n, x in res.items() if x["state"] == "warn"}
+
+
 def wait_ok(lab, minutes=15):
     end, last = time.time() + minutes * 60, None
     while True:   # runtimes recover 15-20 min after the start (KB 440862); runtime_after_start checks them
-        bad = {n: d for n, d in down(check_all(lab)).items() if not n.startswith(RUNTIME_PREFIX)}
+        bad = {n: d for n, d in down(check_all(lab)).items()
+               if not n.startswith((RUNTIME_PREFIX, services.SERVICE_PREFIX))}
         if not bad or time.time() >= end:
             return bad
         if bad != last:

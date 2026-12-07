@@ -1,0 +1,902 @@
+{
+ "_note": "Recorded read-only from a VCF 9.1.2 Holodeck lab, VCF management services runtime vsp-01a, port 5480: GET /api/v1/components, /api/v1/system/health, /api/v1/system/inventory/nodes. Trimmed to the fields the tool reads.",
+ "components": {
+  "components": [
+   {
+    "name": "ops-logs",
+    "type": "ops-logs",
+    "status": "Running",
+    "version": "9.1.2.0.25946738"
+   },
+   {
+    "name": "salt-raas",
+    "type": "salt-raas",
+    "status": "Running",
+    "version": "9.1.2.0.25946729"
+   },
+   {
+    "name": "salt",
+    "type": "salt",
+    "status": "Running",
+    "version": "9.1.2.0.25946729"
+   },
+   {
+    "name": "telemetry-acceptor",
+    "type": "telemetry-acceptor",
+    "status": "Running",
+    "version": "9.1.2.0.25885561"
+   },
+   {
+    "name": "vcf-obs-data-platform",
+    "type": "vcf-obs-data-platform",
+    "status": "Running",
+    "version": "9.1.2.0.25946711"
+   },
+   {
+    "name": "vcfms-metrics-store",
+    "type": "vcfms-metrics-store",
+    "status": "Running",
+    "version": "9.1.2.0.25927683"
+   },
+   {
+    "name": "vcf-fleet-depot",
+    "type": "vcf-fleet-depot",
+    "status": "Running",
+    "version": "9.1.2.0.25936687"
+   },
+   {
+    "name": "vcf-fleet-lcm",
+    "type": "vcf-fleet-lcm",
+    "status": "Running",
+    "version": "9.1.2.0.25936692"
+   },
+   {
+    "name": "vcf-sddc-lcm",
+    "type": "vcf-sddc-lcm",
+    "status": "Running",
+    "version": "9.1.2.0.25936689"
+   },
+   {
+    "name": "vidb",
+    "type": "vidb",
+    "status": "Running",
+    "version": "9.1.2.0.25924814"
+   },
+   {
+    "name": "vsp",
+    "type": "vsp",
+    "status": "Running",
+    "version": "9.1.2.0.25927683"
+   }
+  ]
+ },
+ "health": {
+  "checks": [
+   {
+    "name": "platform-control-plane-nodes-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "compute",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-daemonsets-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "2 of 6 resources are not ok: victoria-metrics-k8s-stack-prometheus-node-exporter: wrong resource state: InProgress - Available: 7/8;"
+   },
+   {
+    "name": "platform-dns-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "kube-system",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-flux-helmreleases-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 62 resources are not ok: vmsp-identity: wrong resource state: InProgress - Fulfilling prerequisites;"
+   },
+   {
+    "name": "platform-vmsp-platform-validate-resources-vsphere-resources",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "vsphere",
+     "status": "success",
+     "type": "vsphere-resources"
+    },
+    "lastError": "unable to create vSphere client: failed to create vsphere client: Post \"https://vc-mgmt-a.site-a.vcf.lab/sdk\": dial tcp 10.1.1.10:443: connect: connection refused"
+   },
+   {
+    "name": "platform-vmsp-platform-validate-template-vsphere-resources",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "vsphere",
+     "status": "success",
+     "type": "vsphere-resources"
+    },
+    "lastError": "unable to create vSphere client: failed to create vsphere client: Post \"https://vc-mgmt-a.site-a.vcf.lab/sdk\": dial tcp 10.1.1.10:443: connect: connection refused"
+   },
+   {
+    "name": "checkset-vodap-vcs-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-daemonsets-noncritical-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 8 resources are not ok: support-bundle-logcopier: wrong resource state: InProgress - Available: 6/7;"
+   },
+   {
+    "name": "platform-deployments-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 37 resources are not ok: capv-controller-manager: wrong resource state: InProgress - Deployment generation is 12, but latest observed generation is 11;"
+   },
+   {
+    "name": "platform-vmsp-platform-platform-vsphere-event-rule-vm-placement-resourcepool-drift-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "vsphere",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "vidb-synthetic-checker-vidb-external-vidb-package-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vidb",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "checkset-vodap-dqs-app0-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 1 resources are not ok: vcf-obs-data-query-service-app0: wrong resource state: InProgress - Available: 0/1;"
+   },
+   {
+    "name": "checkset-vodap-ois-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "checkset-vodap-vcs-verbose-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-api-server-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "kube-system",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-node-disk-utilization-prom",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "prom"
+    },
+    "lastError": "Post \"http://kube-prometheus-stack-prometheus:9090/api/v1/query\": dial tcp 198.18.250.223:9090: connect: connection refused"
+   },
+   {
+    "name": "platform-vmsp-platform-platform-control-plane-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "compute",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "vcf-fleet-lcm-db-health-check-vcf-fleet-lcm-cluster-health-postgres-health",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "status": "success",
+     "type": "postgres-health"
+    },
+    "lastError": "cluster health check failed: no PostgreSQL pods found"
+   },
+   {
+    "name": "vcf-sddc-lcm-db-health-check-vcf-sddc-lcm-cluster-health-postgres-health",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "status": "success",
+     "type": "postgres-health"
+    },
+    "lastError": "cluster health check failed: no PostgreSQL pods found"
+   },
+   {
+    "name": "platform-vmsp-platform-platform-vsphere-event-rule-vm-placement-datastore-drift-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "vsphere",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "checkset-vodap-ecs-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-package-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-statefulsets-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "2 of 8 resources are not ok: zot-1: wrong resource state: InProgress - Ready: 0/1;"
+   },
+   {
+    "name": "platform-vmsp-platform-platform-snapshots-snapshot",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "snapshots",
+     "status": "success",
+     "type": "snapshot"
+    },
+    "lastError": "unable to create vSphere client: failed to create vsphere client: POST \"/sdk\": 503 Service Unavailable"
+   },
+   {
+    "name": "platform-vmsp-platform-platform-vc-serviceaccount-http",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "vCenter",
+     "status": "success",
+     "type": "http"
+    },
+    "lastError": "Unexpected status code: 503 expected: 200, response body: \"\""
+   },
+   {
+    "name": "platform-vmsp-platform-platform-vsphere-event-rule-vm-placement-folder-drift-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "vsphere",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "vidb-synthetic-checker-vidb-external-vidbReadyStatus-http",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vidb",
+     "status": "success",
+     "type": "http"
+    },
+    "lastError": "Unexpected status code: 404 expected: 200, response body: \"<html>\\r\\n<head><title>404 Not Found</title></head>\\r\\n<body>\\r\\n<center><h1>404 Not Found</h1></center>\\r\\n<hr><center>nginx/1.30.4</center>"
+   },
+   {
+    "name": "checkset-vodap-ecs-verbose-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-statefulsets-eventtailer-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 1 resources are not ok: event-tailer-event-tailer: wrong resource state: InProgress - Ready: 0/1;"
+   },
+   {
+    "name": "platform-statefulsets-fluentd-core",
+    "ok": false,
+    "contiguousFailures": 599,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "error",
+     "type": "core"
+    },
+    "lastError": "1 of 1 resources are not ok: logging-operator-fluentd: wrong resource state: InProgress - Ready: 0/4;"
+   },
+   {
+    "name": "platform-vmsp-platform-control-plane-vm-placement-k8sjob",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "k8sjob"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-vmsp-platform-platform-machines-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "compute",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 7 resources are not ok: vsp-01a-default-p4sqn-pfb6k-bd5wq: wrong resource state: InProgress - * NodeHealthy:\n  * Node.AllConditions: Kubelet stopped posting node status.;"
+   },
+   {
+    "name": "checkset-vodap-ecs-std-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "checkset-vodap-ecs-top-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-etcd-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "kube-system",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-snapshots-snapshot",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "core",
+     "group": "snapshots",
+     "status": "success",
+     "type": "snapshot"
+    },
+    "lastError": "unable to create vSphere client: failed to create vsphere client: POST \"/sdk\": 503 Service Unavailable"
+   },
+   {
+    "name": "vmsp-ip-pool-conflicts-vmsp-platform-ip-pool-scan-k8sjob",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "group": "noncritical",
+     "status": "success",
+     "type": "k8sjob"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "checkset-vodap-ccs-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 1 resources are not ok: vcf-obs-collector-controller-service: wrong resource state: InProgress - Available: 0/1;"
+   },
+   {
+    "name": "checkset-vodap-dqs-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": "1 of 1 resources are not ok: vcf-obs-data-query-service: wrong resource state: InProgress - Available: 0/1;"
+   },
+   {
+    "name": "platform-statefulsets-monitoring-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "platform-storage-capacity-prom",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vsp",
+     "group": "noncritical",
+     "status": "success",
+     "type": "prom"
+    },
+    "lastError": "Post \"http://kube-prometheus-stack-prometheus:9090/api/v1/query\": dial tcp 198.18.250.223:9090: connect: connection refused"
+   },
+   {
+    "name": "checkset-vodap-netops-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   },
+   {
+    "name": "checkset-vodap-vcs-std-core",
+    "ok": true,
+    "contiguousFailures": 0,
+    "labels": {
+     "component": "vcf-obs-data-platform",
+     "status": "success",
+     "type": "core"
+    },
+    "lastError": ""
+   }
+  ]
+ },
+ "nodes": {
+  "nodes": [
+   {
+    "name": "vsp-01a-glcqn",
+    "type": "control-plane",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-rhdvh",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-9dzd7",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-dq65g",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-dww6g",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-rl5zl",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-8qsxs",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   },
+   {
+    "name": "vsp-01a-bd5wq",
+    "type": "worker",
+    "status": {
+     "ready": true,
+     "conditions": [
+      {
+       "status": "False",
+       "type": "XfsShutdown"
+      },
+      {
+       "status": "False",
+       "type": "IOError"
+      },
+      {
+       "status": "False",
+       "type": "CperHardwareErrorFatal"
+      },
+      {
+       "status": "False",
+       "type": "KernelDeadlock"
+      },
+      {
+       "status": "False",
+       "type": "MemoryPressure"
+      },
+      {
+       "status": "False",
+       "type": "DiskPressure"
+      },
+      {
+       "status": "False",
+       "type": "PIDPressure"
+      },
+      {
+       "status": "True",
+       "type": "Ready"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

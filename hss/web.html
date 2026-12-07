@@ -62,6 +62,13 @@ label { font-size:13px; color:var(--mut); display:flex; gap:6px; align-items:cen
     </div>
   </section>
   <section class="card wide">
+    <h2>VCF runtime services</h2>
+    <div class="actions" style="margin-top:0">
+      <button id="svcCheck">Check services</button>
+    </div>
+    <div id="svcRows" class="note" style="margin-top:10px">Asks each VCF runtime (VCF management services, VCF Automation) for its services, its own health checks and its nodes. Read-only.</div>
+  </section>
+  <section class="card wide">
     <h2>Supervisor fix</h2>
     <div class="actions" style="margin-top:0">
       <select id="supDom"></select>
@@ -196,6 +203,21 @@ async function supRun() {
   diagnosed = null; status();
 }
 
+async function svcCheck() {
+  $("svcCheck").disabled = true;
+  $("svcRows").textContent = "Asking the VCF runtimes ...";
+  const [code, r] = await post("services");
+  $("svcCheck").disabled = false;
+  if (code !== 200) { $("svcRows").textContent = r.error || "HTTP " + code; return; }
+  const cls = {ok: "ok", warn: "warn", down: "bad", unknown: "bad", off: ""};
+  $("svcRows").innerHTML = r.runtimes.map(x =>
+    `<p><b>${esc(x.tier)}</b> (${esc(x.name)}): <b class="${cls[x.state] ?? ""}">${esc(x.state.toUpperCase())}</b> ${esc(x.detail)}</p>` +
+    (Object.keys(x.rows || {}).length ? `<table class="fx">` + Object.entries(x.rows).map(([n, s]) =>
+      `<tr><td class="${cls[s.state] ?? ""}">${esc(s.state.toUpperCase())}</td><td>${esc(n.split("/").slice(1).join("/"))}</td><td>${esc(s.detail)}</td></tr>`).join("") + `</table>` : "")
+  ).join("");
+}
+
+$("svcCheck").onclick = svcCheck;
 $("supDiag").onclick = supDiagnose;
 $("supRun").onclick = supRun;
 $("supDom").onchange = () => { diagnosed = null; status(); };

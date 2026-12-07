@@ -111,11 +111,45 @@ def cmd_health(args):
         print(json.dumps(res, indent=1))
     else:
         for n, x in res.items():
-            print(f"{n:34} {x['state']:8} {x.get('detail', '')}")
-    bad = health.down(res)
+            print(f"{n:38} {x['state']:8} {x.get('detail', '')}")
+    bad, warn = health.down(res), health.warnings(res)
     if not args.json:
-        print("\n" + ("All answering." if not bad else f"{len(bad)} not answering: {', '.join(bad)}"))
+        print("\n" + ("All answering." if not bad else f"{len(bad)} not answering: {', '.join(bad)}.")
+              + (f" {len(warn)} warning(s): {', '.join(warn)}." if warn else ""))
     return 1 if bad else 0
+
+
+def cmd_services(args):
+    """Read-only: every service of the VCF runtimes (VCF management services, VCF Automation) through the runtime API:
+    status and version, the runtime's own health checks, the nodes. Exit 1 when a runtime that is on is down."""
+    from . import services
+    cfg, lab = context(args, need_outer=False)
+    rts = [r for r in lab.inv.get("runtimes") or [] if not args.runtime or r["name"] == args.runtime]
+    if not rts:
+        raise SystemExit(f"no VCF runtime named {args.runtime!r} in the inventory" if args.runtime else "no VCF runtime in the inventory")
+    reps = [services.report(lab, r) for r in rts]
+    if args.json:
+        print(json.dumps(reps, indent=1))
+        return 1 if any(x["state"] == "down" for x in reps) else 0
+    for x in reps:
+        print(f"{x['tier']} ({x['name']}): {x['state'].upper()}  {x['detail']}")
+        if x.get("components"):
+            print(f"  API on {x['api']}")
+            for n, row in x["rows"].items():
+                print(f"  {n.split('/', 1)[1]:24} {row['state']:6} {row['detail']}")
+            fail = [k for k in x["checks"] if not k["ok"]]
+            if fail or args.all_checks:
+                print("  checks" + ("" if args.all_checks else " failing") + ":")
+                for k in (x["checks"] if args.all_checks else fail):
+                    lvl = "critical" if k["critical"] else "noncritical"
+                    print(f"    {'ok  ' if k['ok'] else 'FAIL'} {lvl:11} {k['name']}"
+                          + (f" ({k['failures']}x): {k['error'][:160]}" if not k["ok"] else ""))
+        print()
+    down = [x["name"] for x in reps if x["state"] == "down"]
+    warn = [x["name"] for x in reps if x["state"] == "warn"]
+    print("All services healthy." if not down and not warn else
+          (f"Down: {', '.join(down)}. " if down else "") + (f"Warnings: {', '.join(warn)}." if warn else ""))
+    return 1 if down else 0
 
 
 def cmd_status(args):
@@ -249,6 +283,10 @@ def main(argv=None):
     p = sp.add_parser("health", help="ask every appliance, VCF runtime and VKS cluster to answer (read-only)")
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-vks", action="store_true", help="skip the VKS clusters (they need the vCenter root shell)")
+    p = sp.add_parser("services", help="health of every service in the VCF runtimes: status, their own checks, nodes (read-only)")
+    p.add_argument("runtime", nargs="?", help="only this runtime (inventory name, for example vsp-01a)")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--all-checks", action="store_true", help="list every check, not only the failing ones")
     p = sp.add_parser("shutdown", help="shut the lab down (plan only without --execute)")
     p.add_argument("--execute", action="store_true", help="really do it")
     p.add_argument("--yes", action="store_true", help="no confirmation prompt")
@@ -285,7 +323,7 @@ def main(argv=None):
     p.add_argument("--yes", action="store_true")
     args = ap.parse_args(argv)
     fn = {"init": wizard.run, "discover": cmd_discover, "plan": cmd_plan, "shutdown": cmd_shutdown, "start": cmd_start,
-          "status": cmd_status, "health": cmd_health, "vks-resume": cmd_vks_resume, "nsx-corfu": cmd_corfu,
+          "status": cmd_status, "health": cmd_health, "services": cmd_services, "vks-resume": cmd_vks_resume, "nsx-corfu": cmd_corfu,
           "supervisor-fix": cmd_supervisor_fix}
     try:
         if args.cmd == "web":

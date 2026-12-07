@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 
-from . import backup, clocks, discovery, health, runtime, util, vks, vsan
+from . import backup, clocks, discovery, health, runtime, services, util, vks, vsan
 from .lab import (EARLY_TIERS, GUEST_UP_S, NOT_RECORDED, TIER_WORKERS, TIERS, TIMEOUT, STOP_TIMEOUT, VC_TIERS, VC_UP_S,
                   Refused)
 
@@ -28,6 +28,7 @@ UI_TIERS = ("VCF Automation", "Ops for networks")   # VCF 9.1: powered off and o
 VSP_CP_WAIT_S, VSP_CP_MIN_S = 300, 120      # KB 440862: control plane nodes, up to 5 min, then the workers
 VSP_RECOVER_MIN = 25
 APPLIANCE_WAIT_MIN = 15
+SERVICES_SETTLE_MIN = 10   # final check of a start: how long a VCF runtime service may take to pass its own checks
 RETRY_WAIT_S = 180
 STUCK_TASKS = ("HostPowerMode::maintenance", "com.vmware.wcp.node.entermm")
 _TRANSIENT = ("timed out", "timeout", "connection refused", "connection reset", "503", "service unavailable",
@@ -1310,13 +1311,23 @@ class Power:
 
     def health_after_start(self):
         """Last word of a start: every appliance, VCF runtime and VKS cluster that is on must answer."""
-        self.job.step("final health check (appliances, Supervisors, VCF runtimes, VKS clusters)")
-        try:
-            bad = health.down(health.check_all(self.lab, vks=True))
-        except Exception as e:
-            bad = {"health check": f"failed: {str(e)[-150:]}"}
+        self.job.step("final health check (appliances, Supervisors, VCF runtimes and their services, VKS clusters)")
+        end, res = time.time() + SERVICES_SETTLE_MIN * 60, {}
+        while True:
+            try:
+                res = health.check_all(self.lab, vks=True)
+                bad = health.down(res)
+            except Exception as e:
+                bad = {"health check": f"failed: {str(e)[-150:]}"}
+            # a runtime's own checks can lag its recovery by a few minutes: only service rows are waited for
+            if not bad or time.time() >= end or any(not n.startswith(services.SERVICE_PREFIX) for n in bad):
+                break
+            self.job.step("waiting for VCF runtime services: " + "; ".join(f"{n} ({d[:50]})" for n, d in bad.items())[:220])
+            time.sleep(60)
         for n, d in bad.items():
             self.job.add_error(f"health {n}", d[:250])
+        for n, d in health.warnings(res).items():
+            self.job.add_warning(f"health {n}: {d[:250]}")
         if not bad:
             self.job.log("final health check: everything that is on answers")
 

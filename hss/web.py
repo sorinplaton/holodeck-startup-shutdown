@@ -105,6 +105,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                              stdin=subprocess.DEVNULL, cwd=os.path.dirname(HERE), start_new_session=True)
             _cache["t"] = 0
             return self.send(202, {"started": a})
+        if a == "services":
+            r = subprocess.run(cli(cp, "services", "--json"), capture_output=True, text=True, timeout=600,
+                               cwd=os.path.dirname(HERE), stdin=subprocess.DEVNULL)
+            try:
+                return self.send(200, {"runtimes": json.loads(r.stdout)})
+            except ValueError:
+                return self.send(502, {"error": (r.stderr or r.stdout)[-400:] or "no answer"})
         if a in ("supervisor-diagnose", "supervisor-fix"):
             dom = body.get("domain")
             if dom not in self.supervisors():
