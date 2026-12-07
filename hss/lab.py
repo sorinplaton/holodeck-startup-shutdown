@@ -451,8 +451,25 @@ class Lab:
     def live_domains(self):
         return [d for d in self.domains() if not self.hosts_off(d)]
 
+    def leaves_router(self):
+        """'' when the tool powers the holorouter off and on, else why it leaves it alone."""
+        if util.is_local(self.router()):
+            return "the tool runs on the holorouter"
+        if (self.cfg.get("behaviour") or {}).get("leave_router"):
+            return "leave_router is set"
+        return ""
+
     def router_vms(self):
+        """The holorouter VMs this tool may power off and on: none when it leaves the router alone."""
+        if self.leaves_router():
+            return []
         return [v for v in self.outer.vms(self.cfg["lab"]["router_vms"])] if self.outer else []
+
+    def require_router(self):
+        """With the router left alone, it has to be running already."""
+        why = self.leaves_router()
+        if why and not util.tcp_up(self.router(), 53):
+            raise Refused(f"the holorouter {self.router()} does not answer DNS and is left alone ({why}): start it first")
 
     def extra_vms(self):
         pf = self.cfg["lab"].get("extra_vms") or []
@@ -462,6 +479,7 @@ class Lab:
         """The nested hosts are reached only through the holorouter."""
         if util.tcp_up(self.router(), 53):
             return
+        self.require_router()
         net = [x for x in self.router_vms() if x["state"] != "poweredOn"]
         self.job.step(f"starting the router ({len(net)}) to reach the nested hosts")
         self.outer.power([x["path"] for x in net], "on")

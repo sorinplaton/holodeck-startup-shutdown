@@ -30,7 +30,7 @@ def outer_for(cfg, interactive):
 def context(args, need_outer=True):
     cfg = config.load(args.config)
     for flag, key in (("allow_force_off", "allow_force_off"), ("allow_repairs", "allow_repairs"),
-                      ("with_automation", "start_automation")):
+                      ("with_automation", "start_automation"), ("leave_router", "leave_router")):
         if getattr(args, flag, False):
             cfg["behaviour"][key] = True
     if getattr(args, "no_backups", False):
@@ -150,6 +150,31 @@ def cmd_services(args):
     print("All services healthy." if not down and not warn else
           (f"Down: {', '.join(down)}. " if down else "") + (f"Warnings: {', '.join(warn)}." if warn else ""))
     return 1 if down else 0
+
+
+def cmd_passwords_export(args):
+    """Write the passwords file from SDDC Manager's credential store (read-only on the lab side; file mode 600)."""
+    from . import pwexport
+    sddc = args.sddc
+    if not sddc:
+        try:
+            sddc = config.load(args.config)["lab"].get("sddc_manager")
+        except FileNotFoundError:
+            sddc = None
+    if not sddc:
+        raise SystemExit("give the SDDC Manager FQDN or address: passwords-export --sddc sddcmanager-a.site-a.vcf.lab")
+    pw = os.environ.get("HSS_SDDC_PASSWORD") or getpass.getpass(f"Password for {args.user} on {sddc}: ")
+    try:
+        path, nc, ncred = pwexport.export(sddc, args.user, pw, args.out, args.force)
+    except FileExistsError as e:
+        raise SystemExit(str(e))
+    except Exception as e:
+        raise SystemExit(f"export failed: {util.redact(str(e)[-300:], [pw])}")
+    print(f"Wrote {path} (mode 600): {ncred} credential(s) of {nc} component(s), from {sddc} /v1/credentials, "
+          f"plus the {args.user} login.")
+    print("SDDC Manager does not hold: " + "; ".join(pwexport.NOT_HELD) + ". The tool uses the Holodeck default "
+          "password for those; if yours differ, put them in a second file (same layout) and list it first.")
+    return 0
 
 
 def cmd_status(args):
@@ -283,6 +308,11 @@ def main(argv=None):
     p = sp.add_parser("health", help="ask every appliance, VCF runtime and VKS cluster to answer (read-only)")
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-vks", action="store_true", help="skip the VKS clusters (they need the vCenter root shell)")
+    p = sp.add_parser("passwords-export", help="write the passwords file from SDDC Manager's credential store (mode 600)")
+    p.add_argument("--sddc", help="SDDC Manager FQDN or address (default: from the config)")
+    p.add_argument("--user", default="admin@local", help="SDDC Manager API user (default admin@local); password from HSS_SDDC_PASSWORD or a prompt")
+    p.add_argument("--out", default="~/vcf-passwords.json", help="file to write (default ~/vcf-passwords.json)")
+    p.add_argument("--force", action="store_true", help="overwrite the file if it exists")
     p = sp.add_parser("services", help="health of every service in the VCF runtimes: status, their own checks, nodes (read-only)")
     p.add_argument("runtime", nargs="?", help="only this runtime (inventory name, for example vsp-01a)")
     p.add_argument("--json", action="store_true")
@@ -293,6 +323,7 @@ def main(argv=None):
     p.add_argument("--allow-force-off", action="store_true", help="force VMs off when a clean shutdown does not finish")
     p.add_argument("--allow-repairs", action="store_true", help="allow vpxd / spherelet restarts and the Supervisor VM restart")
     p.add_argument("--no-backups", action="store_true", help="skip the NSX and SDDC Manager backups")
+    p.add_argument("--leave-router", action="store_true", help="do not power the holorouter off (also behaviour.leave_router)")
     p.add_argument("--require-healthy", action="store_true",
                    help="refuse unless every appliance, VCF runtime and VKS cluster that is on answers")
     p = sp.add_parser("start", help="start the lab from the shutdown record (plan only without --execute)")
@@ -301,6 +332,7 @@ def main(argv=None):
     p.add_argument("--cold", action="store_true", help="no shutdown record (power cut): ordered start from the last start's record, or router and hosts only")
     p.add_argument("--allow-repairs", action="store_true", help="allow vpxd / spherelet restarts and the Supervisor VM restart")
     p.add_argument("--with-automation", action="store_true", help="also start VCF Automation")
+    p.add_argument("--leave-router", action="store_true", help="do not power the holorouter on; it must be running")
     p = sp.add_parser("status", help="job, shutdown record and power state of the Holodeck VMs")
     p.add_argument("--json", action="store_true")
     p.add_argument("--offline", action="store_true", help="do not read the outer target")
@@ -323,7 +355,7 @@ def main(argv=None):
     p.add_argument("--yes", action="store_true")
     args = ap.parse_args(argv)
     fn = {"init": wizard.run, "discover": cmd_discover, "plan": cmd_plan, "shutdown": cmd_shutdown, "start": cmd_start,
-          "status": cmd_status, "health": cmd_health, "services": cmd_services, "vks-resume": cmd_vks_resume, "nsx-corfu": cmd_corfu,
+          "status": cmd_status, "health": cmd_health, "services": cmd_services, "passwords-export": cmd_passwords_export, "vks-resume": cmd_vks_resume, "nsx-corfu": cmd_corfu,
           "supervisor-fix": cmd_supervisor_fix}
     try:
         if args.cmd == "web":

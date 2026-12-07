@@ -1,8 +1,11 @@
 """Passwords, read from the VCF passwords JSON export at run time. Nothing is ever written to disk or printed.
 
-Layout of the export (the same as Holodeck's):
-  {"components": [{"componentName": "...", "FQDN": "vc-mgmt-a.site-a.vcf.lab",
-                   "credentials": [{"type": "...", "user": "root", "password": "..."}]}]}
+Two layouts are read:
+  the VCF passwords export (the same as Holodeck's, and what passwords-export writes):
+    {"components": [{"componentName": "...", "FQDN": "vc-mgmt-a.site-a.vcf.lab",
+                     "credentials": [{"type": "...", "user": "root", "password": "..."}]}]}
+  SDDC Manager's GET /v1/credentials answer, saved as is:
+    {"elements": [{"username": "root", "password": "...", "resource": {"resourceName": "esx-01a...", "resourceType": "ESXI"}}]}
 
 Lookup order for a (host, user): an entry whose FQDN equals the host, then one whose short name equals the host's
 short name, then any alias given by the caller (for example the NSX VIP FQDN for an NSX node), and finally the Holodeck
@@ -18,6 +21,23 @@ def short(name):
     return (name or "").split(".")[0].lower()
 
 
+def layout(d):
+    """The components layout of a passwords file in either layout."""
+    if isinstance(d, dict) and "elements" in d and "components" not in d:
+        from .pwexport import layout as from_sddc
+        return from_sddc(d.get("elements") or [])
+    return d if isinstance(d, dict) else {}
+
+
+def problem(d):
+    """Why d is not a passwords file, or None."""
+    comps = layout(d).get("components") or []
+    if not comps or not all("FQDN" in c and "credentials" in c for c in comps):
+        return ("not a passwords file: neither the VCF passwords export layout (components[].FQDN / credentials[]) "
+                "nor SDDC Manager's /v1/credentials answer (elements[])")
+    return None
+
+
 class Creds:
     def __init__(self, paths=(), default=None):
         self.paths = [os.path.expanduser(p) for p in paths if p]
@@ -30,7 +50,7 @@ class Creds:
             for p in self.paths:
                 with open(p) as f:
                     d = json.load(f)
-                for c in d.get("components") or []:
+                for c in layout(d)["components"]:
                     for cr in c.get("credentials") or []:
                         if cr.get("user") and cr.get("password"):
                             out.append({"fqdn": (c.get("FQDN") or "").lower(), "component": c.get("componentName") or "",

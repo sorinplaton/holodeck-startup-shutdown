@@ -103,14 +103,90 @@ cd holodeck-startup-shutdown
 ./tools/check.sh      # ends with OK
 ```
 
-**4. Copy the VCF passwords export to the machine** and make it readable by your user only:
+**4. Get the passwords file** (see [The passwords file](#the-passwords-file)). The quickest way, once the lab is
+installed, is to let the tool read SDDC Manager's credential store:
 
 ```sh
-chmod 600 ~/vcf-passwords.json
+python3 -I ./holodeck-startup-shutdown passwords-export --sddc sddcmanager-a.site-a.vcf.lab   # asks for admin@local
 ```
 
 To update the tool later, run `git pull` in the clone. To remove it, delete the clone and the config and state
 directories listed under [Files](#files).
+
+## The passwords file
+
+The tool reads the passwords at run time from one or more JSON files and never stores them. It reads two layouts:
+the VCF passwords export (`components[].FQDN`, `credentials[].user` and `password`, which is also what
+`passwords-export` writes) and SDDC Manager's `GET /v1/credentials` answer saved as is (`elements[]`). An account
+missing from every file gets the Holodeck default password, `VMware123!VMware123!` (or `HSS_DEFAULT_PASSWORD`).
+
+**From the command line (recommended).** `passwords-export` logs in to SDDC Manager as `admin@local`, reads
+`/v1/credentials` (every page) and writes the file with mode 600. It never overwrites a file without `--force`.
+
+```sh
+export HSS_SDDC_PASSWORD='...'        # or leave it unset and type it at the prompt
+python3 -I ./holodeck-startup-shutdown passwords-export --sddc sddcmanager-a.site-a.vcf.lab --out ~/vcf-passwords.json
+```
+
+**With the API directly.** The same two calls with curl and jq, saved as is (the tool reads this layout):
+
+```sh
+SDDC=sddcmanager-a.site-a.vcf.lab
+TOKEN=$(curl -sk -X POST "https://$SDDC/v1/tokens" -H 'Content-Type: application/json' \
+  -d '{"username":"admin@local","password":"..."}' | jq -r .accessToken)
+(umask 077; curl -sk "https://$SDDC/v1/credentials" -H "Authorization: Bearer $TOKEN" > ~/vcf-passwords.json)
+jq -r '.elements[] | [.resource.resourceType, .resource.resourceName, .username] | @tsv' ~/vcf-passwords.json
+```
+
+The answer lists 60 accounts on a Holodeck site A with three domains (the page size is large enough for one page;
+`passwords-export` also follows `pageMetadata.totalPages`). Service accounts (`svc-*`) come back without a password
+and are ignored.
+
+**In a browser.** The VCF Installer shows each generated password during the deployment, with a copy button and the
+note that it cannot be seen again afterwards; copy them into a file in the export layout (see
+`tests/fixtures/passwords_example.json`). After the deployment there is no documented page that shows them: in VCF
+9.0 the VCF Operations Fleet Management passwords page lists the accounts without their values (Broadcom KB 410920),
+which is why the API above is the way to rebuild the file. In a Holodeck lab every component uses the
+password given in the Holodeck configuration, `VMware123!VMware123!` by default, which the tool already falls back to.
+
+**What SDDC Manager does not hold.** Its credential store has the ESXi hosts, the vCenters (root and the SSO
+administrator), the NSX Managers and the NSX Edges. It does not hold SDDC Manager's own `root` and `vcf`, VCF
+Operations `admin`, or `vmware-system-user` on the VCF runtime nodes. `passwords-export` adds the `admin@local` login
+it used; the others fall back to the Holodeck default. If yours differ, or a password changed since the export (a
+vCenter root password, for example), put those accounts in a second file with the same layout and list it first:
+`init --passwords extra.json --passwords export.json`.
+
+## The holorouter
+
+By default a shutdown powers the holorouter off last and a start powers it on first. To leave it alone (never powered
+off or on), set `leave_router = true` under `[behaviour]` in the config, answer yes in the setup, or pass
+`--leave-router` to `shutdown` and `start`. A start then needs the router running already and refuses if it does not
+answer DNS.
+
+### Running the tool on the holorouter
+
+The holorouter (Photon OS 5) has Python 3.11, OpenSSH 9.1, git and curl, and it reaches both the lab networks and
+the outer ESXi host or vCenter, so the tool can run there without a jump host. On the holorouter the tool always
+leaves the router alone: it finds its own address among the machine's, and it cannot power off the machine it runs
+on. As root on the holorouter:
+
+```sh
+mkdir -p ~/.local/bin
+curl -L "https://github.com/vmware/govmomi/releases/latest/download/govc_$(uname -s)_$(uname -m).tar.gz" \
+  | tar -C ~/.local/bin -xzf - govc
+export PATH=~/.local/bin:$PATH
+pip3 install pyvmomi                 # optional: the vSAN repair timer and the stuck-task checks
+git clone https://github.com/sorinplaton/holodeck-startup-shutdown.git
+cd holodeck-startup-shutdown && ./tools/check.sh
+python3 -I ./holodeck-startup-shutdown passwords-export --sddc sddcmanager-a.site-a.vcf.lab
+python3 -I ./holodeck-startup-shutdown      # the menu; the first run starts the setup
+```
+
+The web page listens on 127.0.0.1; reach it from another machine through SSH: `ssh -L 8765:127.0.0.1:8765
+root@<holorouter>`, then open `http://127.0.0.1:8765/`. A shutdown or start started from the web page runs as its
+own process and keeps going if the SSH session drops; one started at the SSH prompt stops with the session, so for
+those use `nohup python3 -I ./holodeck-startup-shutdown shutdown --execute --yes > run.out 2>&1 &`. `status`, the log
+and the web page show where a run is.
 
 ## Quick start
 
@@ -152,11 +228,12 @@ Not managed         nsx-gm-01a   NSX Federation Global Manager: stopped and star
 | `init` | Setup wizard; every answer can also be given as an option (`init --help`). Writes the config and the inventory. |
 | `discover` | Discovery again (read-only), saves the inventory, prints what changed. |
 | `plan` | The shutdown plan and the start plan. Read-only. |
-| `shutdown [--execute] [--allow-force-off] [--allow-repairs] [--no-backups]` | Ordered shutdown, or its plan. |
-| `start [--execute] [--allow-repairs] [--with-automation]` | Ordered start from the shutdown record, or its plan. |
+| `shutdown [--execute] [--allow-force-off] [--allow-repairs] [--no-backups] [--leave-router]` | Ordered shutdown, or its plan. |
+| `start [--execute] [--allow-repairs] [--with-automation] [--leave-router]` | Ordered start from the shutdown record, or its plan. |
 | `start --cold [--execute]` | No shutdown record (a power cut): the full ordered start from the last start's record (`power-record.last.json`), leaving running what HA already restarted; without that record, router, then the nested hosts, out of maintenance mode. |
 | `status [--json]` | Job, shutdown record, power state of the Holodeck VMs. |
 | `health [--json] [--no-vks]` | Asks every appliance, both VCF runtimes, every runtime service and every VKS cluster to answer. Read-only. `--no-vks` skips the VKS clusters (they need the vCenter root shell). |
+| `passwords-export [--sddc HOST] [--user U] [--out FILE] [--force]` | Writes the passwords file from SDDC Manager's credential store (`/v1/credentials`), mode 600. See [The passwords file](#the-passwords-file). |
 | `services [runtime] [--json] [--all-checks]` | Every service of the VCF runtimes: status and version, the runtime's own health checks (the failing ones, or all with `--all-checks`) and the nodes. Read-only. Exit 1 when a runtime that is on is down; a noncritical failure is a warning. |
 | `web` | One page: status, plan, Shut down / Start, runtime services, Supervisor fix, live log. Listens on 127.0.0.1 by default. |
 | `supervisor-fix <domain> [--execute] [--fix ID[,ID]] [--allow-repairs]` | Diagnose a Supervisor that did not come back (read-only), then apply the suggested or chosen fixes. `--list-fixes` lists them. See below. |

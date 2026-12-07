@@ -23,6 +23,16 @@ def tcp_up(ip, port, timeout=4):
         return False
 
 
+def is_local(ip):
+    """True when ip is an address of this machine (the tool runs on the holorouter itself, for example)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((ip, 0))
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def wait_for(what, test, seconds, every=10, sleep=time.sleep, clock=time.time):
     """Poll test() until it returns true; exceptions count as 'not yet'. Raises RuntimeError on timeout."""
     end = clock() + seconds

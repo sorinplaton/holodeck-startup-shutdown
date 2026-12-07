@@ -2,4 +2,4 @@
 
 Unofficial, not affiliated with or supported by Broadcom. For lab use only.
 """
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -5,7 +5,7 @@ import getpass
 import os
 import sys
 
-from . import config
+from . import config, util
 from .job import load_json
 
 MENU = [
@@ -93,6 +93,10 @@ def run(main, cfg_path=None):
                     extra.append("--allow-force-off")
                 if not yes("Back up the NSX Managers and SDDC Manager first (recommended)?", True):
                     extra.append("--no-backups")
+                if not (cfg.get("behaviour") or {}).get("leave_router") and \
+                        not util.is_local((cfg.get("lab") or {}).get("router", "10.1.1.1")) and \
+                        yes("Leave the holorouter running (do not power it off)?"):
+                    extra.append("--leave-router")
                 main(base + ["shutdown", "--execute"] + extra)
             elif c in ("3", "4"):
                 cold = ["--cold"] if c == "4" else []

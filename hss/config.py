@@ -33,6 +33,8 @@ DEFAULTS = {
         "allow_force_off": False,    # force VMs off when a clean shutdown does not finish
         "allow_repairs": False,      # vpxd restart, spherelet restart, Supervisor control plane restart
         "backups": True,             # on-demand NSX + SDDC Manager backups before a shutdown (to their configured targets)
+        "leave_router": False,       # never power the holorouter off or on (it must be running); always so when the
+                                     # tool runs on the holorouter itself
         "fix_clocks": True,          # step appliance clocks that are off by more than 30 s after a start
         "vsan_repair_minutes": 1440,  # vSAN object repair timer during the outage (restored at start)
         # documented: VCF 9.1 per domain (vSAN Shutdown/Restart Cluster wizard for the management domain and workload

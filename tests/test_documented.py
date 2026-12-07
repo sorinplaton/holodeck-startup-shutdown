@@ -321,8 +321,12 @@ class Menu(unittest.TestCase):
         return calls
 
     def test_shutdown_shows_plan_then_asks(self):
-        calls = self.run_menu(["2", "y", "", "n", "", "q"])   # health gate: default yes
+        calls = self.run_menu(["2", "y", "", "n", "", "", "q"])   # health gate: default yes; router: default power off
         self.assertEqual(calls, [["shutdown"], ["shutdown", "--execute", "--require-healthy"]])
+
+    def test_shutdown_can_leave_the_router_running(self):
+        calls = self.run_menu(["2", "y", "", "n", "", "y", "q"])
+        self.assertEqual(calls[-1], ["shutdown", "--execute", "--require-healthy", "--leave-router"])
 
     def test_shutdown_declined_runs_plan_only(self):
         self.assertEqual(self.run_menu(["2", "n", "q"]), [["shutdown"]])

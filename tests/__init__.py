@@ -29,3 +29,11 @@ class _GuardedPopen(_real_popen):
 
 
 subprocess.Popen = _GuardedPopen
+# The tests describe a tool that runs beside the lab. On the holorouter itself 10.1.1.1 is a local address and the
+# tool would leave the router alone, so the suite pins "not local"; test_router_passwords checks the real function.
+from unittest import mock as _mock
+
+from hss import util as _util
+
+REAL_IS_LOCAL = _util.is_local
+_mock.patch("hss.util.is_local", lambda ip: False).start()

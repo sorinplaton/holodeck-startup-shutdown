@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 (2026-12-07)
+
+- New `passwords-export` command: writes the passwords file from SDDC Manager's credential store
+  (`POST /v1/tokens`, `GET /v1/credentials`, every page), with mode 600, never overwriting without `--force`. It adds
+  the `admin@local` login it used; service accounts without a password are left out.
+- The passwords file can also be SDDC Manager's `/v1/credentials` answer saved as is (`elements[]`).
+- Leave the holorouter alone: `behaviour.leave_router`, a setup question and `--leave-router` on `shutdown` and
+  `start`. A shutdown then never powers the router off, and a start never powers it on and refuses if it does not
+  answer DNS. The menu asks before a shutdown.
+- Runs on the holorouter itself: the tool finds the router's address among the machine's and always leaves it alone.
+- README: how to get the passwords file (command, API with curl and jq, browser), the holorouter option and how to
+  install and run the tool on the holorouter.
+
 ## 0.2.0 (2026-12-07)
 
 - New `services` command: the health of every service in the VCF runtimes (VCF management services and VCF

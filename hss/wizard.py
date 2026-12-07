@@ -8,6 +8,7 @@ import sys
 
 from . import config, discovery, power, util
 from .creds import Creds
+from .creds import problem as creds_problem
 from .job import Job, save_json
 from .lab import Lab
 from .outer import Outer
@@ -20,6 +21,7 @@ def add_args(p):
     p.add_argument("--outer-password-file", help="a file you own (chmod 600) holding only the outer password")
     p.add_argument("--passwords", action="append", help="VCF passwords JSON export (repeat for more than one)")
     p.add_argument("--router", help="holorouter address (default 10.1.1.1)")
+    p.add_argument("--leave-router", action="store_true", help="never power the holorouter off or on")
     p.add_argument("--sddc", help="SDDC Manager FQDN (default: from the passwords file)")
     p.add_argument("--yes", action="store_true", help="accept the defaults for every question not given as an option")
 
@@ -50,12 +52,9 @@ def check_passwords_file(p):
     try:
         with open(os.path.expanduser(p)) as f:
             d = json.load(f)
-        comps = d.get("components") or []
-        if not comps or not all("FQDN" in c and "credentials" in c for c in comps):
-            return "not the VCF passwords export layout (components[].FQDN / credentials[])"
     except (OSError, ValueError) as e:
         return f"cannot read it: {e}"
-    return None
+    return creds_problem(d)
 
 
 def run(args):
@@ -126,6 +125,12 @@ def run(args):
     b["start_automation"] = yesno("Start VCF Automation at start (it is always shut down cleanly)", b["start_automation"], y)
     b["allow_repairs"] = yesno("Allow automatic repairs (vpxd restart, spherelet restart, Supervisor VM restart)", b["allow_repairs"], y)
     b["allow_force_off"] = yesno("Allow forced power-offs when a clean shutdown does not finish", b["allow_force_off"], y)
+    if util.is_local(lb["router"]):
+        print("  This machine is the holorouter: the tool never powers it off or on.")
+        b["leave_router"] = True
+    else:
+        b["leave_router"] = args.leave_router or yesno("Leave the holorouter alone (never power it off or on; it must be "
+                                                       "running for a start)", b.get("leave_router", False), y)
     cfg["_path"] = path
 
     print("\nDiscovering the lab (read-only) ...")

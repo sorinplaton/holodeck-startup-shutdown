@@ -1161,7 +1161,9 @@ class Power:
             raise Refused("the last shutdown did not finish: run shutdown again to finish it, then start")
         outer_now = {v["name"]: v for v in lab.outer.vms()}
         want = [n for n in rec.get("outer_on") or [] if n in outer_now]
-        net = [n for n in want if n.startswith(tuple(lab.cfg["lab"]["router_vms"])) and outer_now[n]["state"] != "poweredOn"]
+        lab.require_router()
+        net = [n for n in want if n.startswith(tuple(lab.cfg["lab"]["router_vms"])) and outer_now[n]["state"] != "poweredOn"
+               and not lab.leaves_router()]
         if net:
             job.step(f"starting the router ({len(net)})")
             lab.outer.power([outer_now[n]["path"] for n in net], "on")
@@ -1229,6 +1231,7 @@ class Power:
         if rec:
             lab.save_record(rec)   # a cold start that stops part way is resumed by 'start'
             return self.start()
+        lab.require_router()
         routers = [v for v in lab.router_vms() if v["state"] != "poweredOn"]
         if routers:
             job.step(f"starting the router ({len(routers)})")
@@ -1410,6 +1413,8 @@ def plan_shutdown(lab, out=print):
             out(f"  {step}. its vCenter {', '.join(v['name'] for v in o_vc)} (runs in {m})")
     rest = [v["name"] for v in lab.extra_vms() + lab.router_vms() if v["state"] == "poweredOn"]
     out(f"\nlast: {', '.join(rest) or '-'}")
+    if lab.leaves_router():
+        out(f"The holorouter stays on: {lab.leaves_router()}.")
     flags = [f"{k}={'on' if lab.b.get(k) else 'off'}" for k in ("allow_force_off", "allow_repairs", "backups")]
     out(f"\nSettings: {', '.join(flags)}")
     if not vsan.have_pyvmomi():
@@ -1439,7 +1444,10 @@ def plan_start(lab, out=print, rec=None):
     mg = lab.mgmt()
     doms = [mg] + [d for d in reversed(lab.domains()) if d != mg and d in rec["domains"]]
     out(f"Shutdown record from {util.local_time(rec.get('time'))}\n")
-    out("1. router: " + ", ".join(n for n in rec.get("outer_on") or [] if n.startswith(tuple(lab.cfg["lab"]["router_vms"]))))
+    if lab.leaves_router():
+        out(f"1. router: left alone ({lab.leaves_router()}); it must be running")
+    else:
+        out("1. router: " + ", ".join(n for n in rec.get("outer_on") or [] if n.startswith(tuple(lab.cfg["lab"]["router_vms"]))))
     n = 1
     for d in [x for x in doms if x in rec["domains"]]:
         ds = rec["domains"][d]
