@@ -1,25 +1,18 @@
 """The outer target: the physical ESXi host or the vCenter the Holodeck VMs (holorouter, holo-esx-*) run on.
 
-Everything goes through govc. On a single ESXi host the VM paths are /ha-datacenter/vm/<name>; on a vCenter they are
+Everything goes through the vSphere API (hss.vim, govc's command lines and output). On a single ESXi host the VM paths are /ha-datacenter/vm/<name>; on a vCenter they are
 full inventory paths, and the physical host each VM runs on is recorded so a start can move a nested host back to it
 (DRS may place it elsewhere at power-on). Moves keep the VM's resource pool or vApp (vm.migrate -pool).
 """
 import concurrent.futures as cf
 import json
 import os
-import shutil
-import subprocess
+
+from . import vim
 
 
 class OuterError(RuntimeError):
     pass
-
-
-def govc_binary():
-    g = shutil.which("govc") or os.path.expanduser("~/.local/bin/govc")
-    if not os.path.exists(g):
-        raise OuterError("govc not found: install it (https://github.com/vmware/govmomi/releases) and put it on PATH")
-    return g
 
 
 def outer_password(cfg):
@@ -52,15 +45,10 @@ class Outer:
         return cls(o["kind"], o["url"], o["user"], password if password is not None else outer_password(cfg), runner)
 
     def _run(self, args, timeout):
-        env = dict(os.environ, GOVC_URL=f"https://{self.url}", GOVC_USERNAME=self.user, GOVC_PASSWORD=self._pw,
-                   GOVC_INSECURE="1")
         try:
-            r = subprocess.run([govc_binary(), *args], env=env, capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise OuterError(f"govc {args[0]} on the outer {self.kind} timed out after {timeout} s") from None
-        if r.returncode:
-            raise OuterError((r.stderr or r.stdout).strip()[-300:])
-        return r.stdout
+            return vim.govc(f"https://{self.url}", self.user, self._pw, args, timeout)
+        except Exception as e:
+            raise OuterError(f"{args[0]} on the outer {self.kind}: {str(e)[-300:]}") from e
 
     def govc(self, *args, timeout=120):
         return self.run(list(args), timeout)

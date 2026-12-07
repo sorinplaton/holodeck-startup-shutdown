@@ -12,18 +12,13 @@ from tests.test_power import lab_up
 class Method(unittest.TestCase):
     def test_documented(self):
         lab = lab_up()
-        with mock.patch.object(vsan, "have_pyvmomi", return_value=True):
-            self.assertEqual(vsan.method(lab, "mgmt-a"), "wizard")     # management domain: wizard
-            self.assertEqual(vsan.method(lab, "wld01-a"), "manual")    # workload domain with Supervisor: reboot_helper
-            self.assertEqual(vsan.method(lab, "wld03-a"), "wizard")    # workload domain without Supervisor: wizard
+        self.assertEqual(vsan.method(lab, "mgmt-a"), "wizard")     # management domain: wizard
+        self.assertEqual(vsan.method(lab, "wld01-a"), "manual")    # workload domain with Supervisor: reboot_helper
+        self.assertEqual(vsan.method(lab, "wld03-a"), "wizard")    # workload domain without Supervisor: wizard
 
-    def test_overrides_and_no_pyvmomi(self):
+    def test_override(self):
         lab = lab_up(behaviour={"vsan_method": "manual"})
-        with mock.patch.object(vsan, "have_pyvmomi", return_value=True):
-            self.assertEqual(vsan.method(lab, "mgmt-a"), "manual")
-        lab = lab_up()
-        with mock.patch.object(vsan, "have_pyvmomi", return_value=False):
-            self.assertEqual(vsan.method(lab, "mgmt-a"), "manual")
+        self.assertEqual(vsan.method(lab, "mgmt-a"), "manual")
 
 
 class ShutdownFlow(unittest.TestCase):
@@ -33,8 +28,7 @@ class ShutdownFlow(unittest.TestCase):
         p = power.Power(lab)
         real_gv = lab.gv
         lab.stop_vms = lambda vs, *a, **k: stopped.extend(v["name"] for v in vs)
-        pt = [mock.patch.object(vsan, "have_pyvmomi", return_value=True),
-              mock.patch.object(util, "tcp_up", return_value=True),
+        pt = [mock.patch.object(util, "tcp_up", return_value=True),
               mock.patch.object(type(lab), "sdk_up", return_value=True),
               mock.patch.object(type(lab), "ensure_router"),
               mock.patch.object(type(lab), "vc_shell", return_value="rc=0"),
@@ -92,29 +86,21 @@ class WizardOn(unittest.TestCase):
         lab = lab_up()
         calls = []
 
-        class PS:
-            def __init__(self):
-                self.status = status
+        st = {"status": status}
 
-            def QueryClusterPowerContext(self, cl):
-                return mock.Mock(currentClusterPowerStatus=self.status)
-
-            def UpdateClusterPowerStatus(self, cl, st):
-                calls.append(("update", st))
-                self.status = st
+        def call(lab_, dom, fn, *a):
+            if fn is vsan.vim.vsan_power_context:
+                return {"currentClusterPowerStatus": st["status"], "lastErrorMessage": None, "trackingTask": None}
+            if fn is vsan.vim.vsan_update_power_status:
+                calls.append(("update", a[0]))
+                st["status"] = a[0]
                 return True
-
-            def PerformClusterPowerAction(self, cl, spec):
-                calls.append(("perform", spec.targetPowerStatus))
-                return mock.Mock(_moId="task-1")
-        ps = PS()
+            if fn is vsan.vim.vsan_power_action:
+                calls.append(("perform", a[0]))
+                return {"type": "Task", "value": "task-1"}
+            raise AssertionError(fn)
         rec = {"domains": {"mgmt-a": {"wizard_off": True}}}
-        fake_vim = mock.MagicMock()
-        fake_vim.cluster.PerformClusterPowerActionSpec = lambda **k: mock.Mock(**k)
-        with mock.patch.object(vsan, "_power_system", return_value=(mock.Mock(), ps, "cl")), \
-                mock.patch.object(vsan, "power_status", side_effect=lambda lab_, d: ps.status), \
-                mock.patch("pyVim.connect.Disconnect"), mock.patch("pyVim.task.WaitForTask"), \
-                mock.patch("pyVmomi.vim", fake_vim):
+        with mock.patch.object(vsan, "vsan_call", call), mock.patch.object(vsan, "vc", return_value=mock.Mock()):
             ok = vsan.wizard_on(lab, "mgmt-a", rec)
         return ok, calls, rec
 

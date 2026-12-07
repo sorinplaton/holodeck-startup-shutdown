@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from hss import power, util, vsan
+from hss import power, util
 from hss.lab import Refused
 from tests.helpers import make_lab, vm
 
@@ -60,8 +60,7 @@ class Plan(unittest.TestCase):
     def plan(self, **behaviour):
         lab = lab_up(behaviour=behaviour or None)
         out = []
-        with mock.patch.object(util, "tcp_up", return_value=True), mock.patch.object(type(lab), "sdk_up", return_value=True), \
-                mock.patch.object(vsan, "have_pyvmomi", return_value=True):
+        with mock.patch.object(util, "tcp_up", return_value=True), mock.patch.object(type(lab), "sdk_up", return_value=True):
             power.plan_shutdown(lab, out.append)
         return "\n".join(out)
 

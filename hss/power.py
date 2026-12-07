@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 
-from . import backup, clocks, discovery, health, runtime, services, util, vks, vsan
+from . import backup, clocks, discovery, health, runtime, services, util, vim, vks, vsan
 from .lab import (EARLY_TIERS, GUEST_UP_S, NOT_RECORDED, TIER_WORKERS, TIERS, TIMEOUT, STOP_TIMEOUT, VC_TIERS, VC_UP_S,
                   Refused)
 
@@ -297,23 +297,19 @@ class Power:
 
     def stuck_host_tasks(self, dom, older_s=300):
         """{host: [task]} of maintenance-mode tasks running for a while (vCenter then counts the host as not active)."""
-        from pyVim.connect import Disconnect
-        si, out = vsan.vim_si(self.lab, dom), {}
-        try:
-            now = si.CurrentTime()
-            for h in vsan.vim_cluster(si, self.lab.D(dom).get("cluster", {}).get("name")).host:
-                for t in h.recentTask:
-                    i = t.info
-                    if i.state == "running" and i.descriptionId in STUCK_TASKS and (now - i.startTime).total_seconds() > older_s:
-                        out.setdefault(h.name.split(".")[0], []).append(i.descriptionId)
-        finally:
-            Disconnect(si)
+        c, out = vsan.vc(self.lab, dom), {}
+        now = vim.server_time(c)
+        for h, name in vim.cluster_hosts(c, vsan.cluster(self.lab, dom, c)):
+            for i in vim.recent_tasks(c, h):
+                if i["state"] == "running" and i["descriptionId"] in STUCK_TASKS and i["startTime"] \
+                        and vim.iso_seconds(i["startTime"], now) > older_s:
+                    out.setdefault(name.split(".")[0], []).append(i["descriptionId"])
         return out
 
     def clear_mm_tasks(self, dom):
         """Hosts powered off in maintenance mode start a HostPowerMode::maintenance task at boot that can hang; it blocks
         the exit from maintenance mode and the HA agent install. Cancel it; a vpxd restart (a repair) if that fails."""
-        if not vsan.have_pyvmomi() or not self.lab.sdk_up(self.lab.vc_ip(dom)):
+        if not self.lab.sdk_up(self.lab.vc_ip(dom)):
             return
         try:
             stuck = self.stuck_host_tasks(dom, 0)
@@ -323,18 +319,14 @@ class Power:
         if not stuck:
             return
         self.job.step(f"{dom}: maintenance-mode tasks left from the boot ({'; '.join(f'{h}: {t}' for h, t in stuck.items())}), clearing them")
-        from pyVim.connect import Disconnect
-        si = vsan.vim_si(self.lab, dom)
-        try:
-            for h in vsan.vim_cluster(si, self.lab.D(dom).get("cluster", {}).get("name")).host:
-                for t in h.recentTask:
-                    if t.info.state == "running" and t.info.descriptionId in STUCK_TASKS and t.info.cancelable:
-                        try:
-                            t.CancelTask()
-                        except Exception as e:
-                            self.job.log(f"{dom}: cancel of {t.info.descriptionId} refused ({str(e)[-80:]})")
-        finally:
-            Disconnect(si)
+        c = vsan.vc(self.lab, dom)
+        for h, _ in vim.cluster_hosts(c, vsan.cluster(self.lab, dom, c)):
+            for i in vim.recent_tasks(c, h):
+                if i["state"] == "running" and i["descriptionId"] in STUCK_TASKS and i["cancelable"]:
+                    try:
+                        c.call("CancelTask", i["ref"])
+                    except Exception as e:
+                        self.job.log(f"{dom}: cancel of {i['descriptionId']} refused ({str(e)[-80:]})")
         time.sleep(20)
         if self.stuck_host_tasks(dom, 0):
             self.vpxd_restart(dom, "maintenance-mode tasks that cannot be cancelled")
@@ -350,13 +342,12 @@ class Power:
         except RuntimeError:
             pass
         self.job.step(f"{dom}: HA agents not running ({self.ha_states(dom, cluster)}), repairing HA")
-        if vsan.have_pyvmomi():
-            try:
-                stuck = self.stuck_host_tasks(dom, 120)
-                if stuck:
-                    self.vpxd_restart(dom, f"maintenance-mode tasks hanging ({stuck})")
-            except Exception as e:
-                self.job.log(f"{dom}: could not read host tasks ({str(e)[-100:]})")
+        try:
+            stuck = self.stuck_host_tasks(dom, 120)
+            if stuck:
+                self.vpxd_restart(dom, f"maintenance-mode tasks hanging ({stuck})")
+        except Exception as e:
+            self.job.log(f"{dom}: could not read host tasks ({str(e)[-100:]})")
         self.set_ha(dom, cluster, False)
         time.sleep(20)
         self.set_ha(dom, cluster, True)
@@ -369,18 +360,14 @@ class Power:
         self.lab.wait_for(f"{dom} HA agents", agents, 600, 20)
 
     def reconfigure_das_hosts(self, dom):
-        if not vsan.have_pyvmomi():
-            raise RuntimeError(f"{dom}: HA agents missing; 'Reconfigure for vSphere HA' on each host needs pyVmomi (or do it in the vSphere Client)")
-        from pyVim.connect import Disconnect
-        si = vsan.vim_si(self.lab, dom)
-        try:
-            for h in vsan.vim_cluster(si, self.lab.D(dom).get("cluster", {}).get("name")).host:
-                t = h.ReconfigureHostForDAS_Task()
-                while t.info.state in ("queued", "running"):
-                    time.sleep(5)
-                self.job.log(f"{dom}: {h.name.split('.')[0]} reconfigure for vSphere HA: {t.info.state}")
-        finally:
-            Disconnect(si)
+        c = vsan.vc(self.lab, dom)
+        for h, name in vim.cluster_hosts(c, vsan.cluster(self.lab, dom, c)):
+            try:
+                c.wait_task(c.call("ReconfigureHostForDAS_Task", h), 900, 5)
+                state = "success"
+            except Exception as e:
+                state = f"error ({str(e)[-100:]})"
+            self.job.log(f"{dom}: {name.split('.')[0]} reconfigure for vSphere HA: {state}")
 
     def cp_vms_on(self, dom):
         paths = [p for p in self.lab.gv(dom, "find", "/", "-type", "m", "-name", "SupervisorControlPlaneVM*").splitlines() if p]
@@ -409,13 +396,12 @@ class Power:
         self.job.step(f"{dom}: Supervisor control plane still off after {wait_s // 60} min, repairing")
         self.lab.vc_shell(dom, "vmon-cli -k wcp")
         try:
-            if vsan.have_pyvmomi():
-                try:
-                    stuck = self.stuck_host_tasks(dom)
-                    if stuck:
-                        self.vpxd_restart(dom, f"maintenance-mode tasks hanging ({stuck})")
-                except Exception as e:
-                    self.job.log(f"{dom}: could not read host tasks ({str(e)[-100:]})")
+            try:
+                stuck = self.stuck_host_tasks(dom)
+                if stuck:
+                    self.vpxd_restart(dom, f"maintenance-mode tasks hanging ({stuck})")
+            except Exception as e:
+                self.job.log(f"{dom}: could not read host tasks ({str(e)[-100:]})")
             time.sleep(120)
             self.job.step(f"{dom}: reconfiguring HA (clears failover holds on the control plane)")
             self.set_ha(dom, cluster, False)
@@ -1417,8 +1403,6 @@ def plan_shutdown(lab, out=print):
         out(f"The holorouter stays on: {lab.leaves_router()}.")
     flags = [f"{k}={'on' if lab.b.get(k) else 'off'}" for k in ("allow_force_off", "allow_repairs", "backups")]
     out(f"\nSettings: {', '.join(flags)}")
-    if not vsan.have_pyvmomi():
-        out("Note: pyVmomi is not installed: the vSAN repair timer and the stuck-task checks are skipped.")
     out("\nNothing was changed. Run 'shutdown --execute' to do it.")
 
 

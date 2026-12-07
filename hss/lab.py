@@ -10,12 +10,10 @@ import ipaddress
 import json
 import os
 import re
-import subprocess
 import time
 
-from . import util
+from . import util, vim
 from .job import load_json, save_json
-from .outer import govc_binary
 
 WORKER = re.compile(r"-np-|node-pool|-workers?-")
 # shutdown order; start walks it backwards. Explicit names from the inventory win over these name patterns.
@@ -142,14 +140,13 @@ class Lab:
 
     # ---------------------------------------------------------------- govc / ssh
     def _govc_run(self, env, args, timeout):
+        """A govc command line through the vSphere API (hss.vim): same arguments, same output."""
         try:
-            r = subprocess.run([govc_binary(), *args], env=dict(os.environ, GOVC_INSECURE="1", **env),
-                               capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"govc {args[0]} timed out after {timeout} s") from None
-        if r.returncode:
-            raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
-        return r.stdout
+            return vim.govc(env["GOVC_URL"], env["GOVC_USERNAME"], env["GOVC_PASSWORD"], args, timeout)
+        except RuntimeError:
+            raise
+        except Exception as e:
+            raise RuntimeError(f"{args[0]} on {env['GOVC_URL'].split('//')[-1]}: {type(e).__name__}: {e}") from e
 
     def gh(self, ip, *args, timeout=120):
         """govc straight to one nested host as root."""

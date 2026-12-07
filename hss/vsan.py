@@ -12,10 +12,9 @@ for the management domain, whose vCenter runs on that vSAN.
 import base64
 import json
 import re
-import ssl
 import time
 
-from . import util
+from . import util, vim
 
 HELPER = "python /usr/lib/vmware/vsan/bin/reboot_helper.py"
 BACKLOG_GATE_GB = 4.0   # an idle all-flash host can hold ~2 GB (lazy destage); the failure seen had 6.9-25 GB
@@ -378,60 +377,43 @@ def unpark(lab, dom, rec, exit_mm):
     lab.save_record(rec)
 
 
-# ---------------------------------------------------------------- object repair timer (needs pyVmomi)
-def have_pyvmomi():
-    try:
-        import pyVmomi  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
-def vim_si(lab, dom):
-    from pyVim.connect import SmartConnect
+# ---------------------------------------------------------------- vSphere and vSAN API sessions (hss.vim)
+def vc(lab, dom):
+    """The domain vCenter's API session (shared, logged in again when it expires)."""
     u, p = lab.vc_admin(dom)
-    return SmartConnect(host=lab.vc_ip(dom), user=u, pwd=p, sslContext=ssl._create_unverified_context())
+    return vim.session(f"https://{lab.vc_ip(dom)}", u, p)
 
 
-def vim_cluster(si, name=None):
-    from pyVmomi import vim
-    cls = si.content.viewManager.CreateContainerView(si.content.rootFolder, [vim.ClusterComputeResource], True).view
-    if name:
-        hit = [c for c in cls if c.name == name]
-        if not hit:
-            raise RuntimeError(f"cluster {name!r} not found on this vCenter")
-        return hit[0]
-    if len(cls) != 1:
-        raise RuntimeError(f"{len(cls)} clusters on this vCenter and no cluster name in the inventory: run discover")
-    return cls[0]
+def cluster(lab, dom, c=None):
+    return vim.cluster_ref(c or vc(lab, dom), lab.D(dom).get("cluster", {}).get("name"))
+
+
+def vsan_call(lab, dom, fn, *args):
+    """fn(vsan client, cluster, *args) on the domain's vSAN Management API; a session that expired is renewed once."""
+    c = vc(lab, dom)
+    cl = cluster(lab, dom, c)
+    try:
+        return fn(c.vsan(), cl, *args)
+    except vim.Fault as f:
+        if "uthenticat" not in str(f) + f.kind:
+            raise
+        c.login()
+        return fn(c.vsan(), cl, *args)
 
 
 def repair_timer(lab, dom, minutes=None):
     """Read, or with minutes set, the cluster's vSAN object repair timer; returns the value before the call."""
-    from pyVim.connect import Disconnect
-    from pyVim.task import WaitForTask
-    from pyVmomi import SoapStubAdapter, VmomiSupport, vim
-    si = vim_si(lab, dom)
-    try:
-        stub = SoapStubAdapter(host=lab.vc_ip(dom), port=443, path="/vsanHealth", version=VmomiSupport.newestVersions.Get("vsan"),
-                               sslContext=ssl._create_unverified_context())
-        stub.cookie = si._stub.cookie
-        ccs = vim.cluster.VsanVcClusterConfigSystem("vsan-cluster-config-system", stub)
-        cl = vim_cluster(si, lab.D(dom).get("cluster", {}).get("name"))
-        ext = ccs.VsanClusterGetConfig(cluster=cl).extendedConfig
-        cur = ext.objectRepairTimer if ext else None
-        if cur is not None and minutes is not None and minutes != cur:
-            t = ccs.VsanClusterReconfig(cl, vim.vsan.ReconfigSpec(extendedConfig=vim.vsan.VsanExtendedConfig(objectRepairTimer=minutes)))
-            WaitForTask(vim.Task(t._moId, si._stub))
-        return cur
-    finally:
-        Disconnect(si)
+    cur = vsan_call(lab, dom, vim.vsan_repair_timer)
+    if cur is not None and minutes is not None and minutes != cur:
+        t = vsan_call(lab, dom, vim.vsan_set_repair_timer, minutes)
+        vc(lab, dom).wait_task(t, 600)
+    return cur
 
 
-# ---------------------------------------------------------------- vSAN Shutdown / Restart Cluster (needs pyVmomi)
+# ---------------------------------------------------------------- vSAN Shutdown / Restart Cluster
 # VCF 9.1 documents the vSphere Client "vSAN > Shutdown cluster" wizard for the management domain and for a workload
 # domain without vSphere Supervisor, and "vSAN > Restart cluster" at start. These call the same API the wizard uses:
-# VsanClusterPowerSystem.PerformClusterPowerAction (vSAN Management SDK).
+# VsanClusterPowerSystem.PerformClusterPowerAction (vSAN Management API).
 POWER_OFF, POWER_ON = "clusterPoweredOff", "clusterPoweredOn"
 
 
@@ -439,25 +421,15 @@ def method(lab, dom):
     """'wizard' or 'manual' for this domain. documented (default): a workload domain with vSphere Supervisor is
     'manual' (VCF 9.1 "Shut Down vSAN and the ESX Hosts in a Workload Domain with vSphere Supervisor": reboot_helper.py);
     the management domain and other workload domains are 'wizard'. behaviour.vsan_method = manual forces reboot_helper
-    everywhere; a cluster without vSAN, or no pyVmomi, is always 'manual'."""
+    everywhere; a cluster without vSAN is always 'manual'."""
     if not lab.D(dom).get("cluster", {}).get("vsan", True):
         return "manual"
     want = (lab.b.get("vsan_method") or "documented").lower()
-    if want == "manual" or not have_pyvmomi():
+    if want == "manual":
         return "manual"
     if want == "wizard":
         return "wizard"
     return "manual" if lab.has_supervisor(dom) and dom != lab.mgmt() else "wizard"
-
-
-def _power_system(lab, dom):
-    from pyVmomi import SoapStubAdapter, VmomiSupport, vim
-    si = vim_si(lab, dom)
-    stub = SoapStubAdapter(host=lab.vc_ip(dom), port=443, path="/vsanHealth", version=VmomiSupport.newestVersions.Get("vsan"),
-                           sslContext=ssl._create_unverified_context())
-    stub.cookie = si._stub.cookie
-    return si, vim.cluster.VsanClusterPowerSystem("vsan-cluster-power-system", stub), \
-        vim_cluster(si, lab.D(dom).get("cluster", {}).get("name"))
 
 
 # the order a vSAN Restart Cluster goes through (QueryClusterPowerContext.orderedClusterPowerStatus, vSAN 9.1); the steps
@@ -469,12 +441,7 @@ VC_ON = "vcVMPoweredOn"
 
 def power_status(lab, dom):
     """The cluster's current vSAN power status (clusterPoweredOn, clusterPoweredOff, vcVMPoweredOn, ...)."""
-    from pyVim.connect import Disconnect
-    si, ps, cl = _power_system(lab, dom)
-    try:
-        return ps.QueryClusterPowerContext(cl).currentClusterPowerStatus
-    finally:
-        Disconnect(si)
+    return vsan_call(lab, dom, vim.vsan_power_context)["currentClusterPowerStatus"]
 
 
 def _sweep(lab, dom, keep, rounds=3):
@@ -502,9 +469,6 @@ def wizard_off(lab, dom, rec, infra=()):
     The wizard stops vSAN and the hosts, and a vCenter on the cluster; while that vCenter still answers, its power
     status is watched: a refusal ("Found VMs not powered off") is cleared and the wizard runs again (twice at most).
     Then the hosts are watched on the outer target."""
-    from pyVim.connect import Disconnect
-    from pyVim.task import WaitForTask
-    from pyVmomi import vim
     ds = rec["domains"][dom]
     lab.wait_for(f"{dom} vSAN resync to finish", lambda: resync_done(lab, dom), 1800, 30)
     for attempt in (1, 2, 3):
@@ -512,46 +476,33 @@ def wizard_off(lab, dom, rec, infra=()):
         if still:
             raise RuntimeError(f"{dom}: not running the vSAN shutdown, still on: {', '.join(still)[:200]} (shut them down, "
                                "then run the shutdown again)")
-        si, ps, cl = _power_system(lab, dom)
-        try:
-            c0 = ps.QueryClusterPowerContext(cl)
-            before = (c0.currentClusterPowerStatus, c0.lastErrorMessage.message if c0.lastErrorMessage else None)
-            vms = [v for v in si.content.viewManager.CreateContainerView(cl, [vim.VirtualMachine], True).view if v.name in set(infra)]
-            lab.job.step(f"{dom}: vSAN Shutdown Cluster (as the vSphere Client wizard does)"
-                         + (f"; it also shuts down {', '.join(v.name for v in vms)}" if vms else "")
-                         + (f" (try {attempt})" if attempt > 1 else ""))
-            spec = vim.cluster.PerformClusterPowerActionSpec(targetPowerStatus=POWER_OFF,
-                                                             powerOffReason="holodeck-startup-shutdown: lab shutdown")
-            if vms:
-                spec.infraVMs = vms
-            t = ps.PerformClusterPowerAction(cl, spec)
-            ds["wizard_off"] = True
-            lab.save_record(rec)
-            if not vms:
-                WaitForTask(vim.Task(t._moId, si._stub))
-        finally:
-            try:
-                Disconnect(si)
-            except Exception:
-                pass   # the vCenter may already be going down
+        c, cl = vc(lab, dom), cluster(lab, dom)
+        c0 = vsan_call(lab, dom, vim.vsan_power_context)
+        before = (c0["currentClusterPowerStatus"], c0["lastErrorMessage"])
+        vms = [(o["obj"]["type"], o["obj"]["value"], o["props"].get("name"))
+               for o in c.retrieve(view_type="VirtualMachine", root=cl, props=["name"]) if o["props"].get("name") in set(infra)]
+        lab.job.step(f"{dom}: vSAN Shutdown Cluster (as the vSphere Client wizard does)"
+                     + (f"; it also shuts down {', '.join(v[2] for v in vms)}" if vms else "")
+                     + (f" (try {attempt})" if attempt > 1 else ""))
+        t = vsan_call(lab, dom, vim.vsan_power_action, POWER_OFF, "holodeck-startup-shutdown: lab shutdown", [v[:2] for v in vms])
+        ds["wizard_off"] = True
+        lab.save_record(rec)
+        if not vms:
+            c.wait_task(t, 3600, 5)
         # while the domain's vCenter answers, a refusal shows in the power context (it does not wait for the hosts)
         refused, end, seen = None, time.time() + 900, []
         time.sleep(30)
         while time.time() < end and lab.sdk_up(lab.vc_ip(dom)):
             try:
-                si, ps, cl = _power_system(lab, dom)
-                try:
-                    c = ps.QueryClusterPowerContext(cl)
-                finally:
-                    Disconnect(si)
+                pc = vsan_call(lab, dom, vim.vsan_power_context)
             except Exception:
                 break   # the vCenter is going down: the wizard is doing its job
-            err = c.lastErrorMessage.message if c.lastErrorMessage else None
-            now = (c.currentClusterPowerStatus, err)
+            err = pc["lastErrorMessage"]
+            now = (pc["currentClusterPowerStatus"], err)
             seen = (seen + [now])[-3:]
             # refused: an error, no task running, the status still for three readings, and not just the state from
             # before this submit (an old error can stay in the context while the wizard works)
-            if err and not c.trackingTask and now[0] != POWER_OFF and len(seen) == 3 and len(set(seen)) == 1 \
+            if err and not pc["trackingTask"] and now[0] != POWER_OFF and len(seen) == 3 and len(set(seen)) == 1 \
                     and (now != before or attempt == 1):
                 refused = f"{err} (status {now[0]})"
                 break
@@ -592,9 +543,6 @@ def wizard_on(lab, dom, rec, ensure_ha=None):
     answer is retried, it is not a failure. A real failure: 2026-10-09 on a Holodeck lab the restart ended "Wait for
     HA enable failed" and left the cluster disabled (EAM, DRS refused): then the HA agents are reconfigured
     (ensure_ha) and the restart is run once more."""
-    from pyVim.connect import Disconnect
-    from pyVim.task import WaitForTask
-    from pyVmomi import vim
     ds = rec["domains"][dom]
     lab.job.step(f"{dom}: waiting for the vSAN health service on the vCenter")
     status = wait_power_api(lab, dom)
@@ -610,19 +558,13 @@ def wizard_on(lab, dom, rec, ensure_ha=None):
     # vcVMPoweredOn, and Restart Cluster does the rest (HA, VMs, clusterPoweredOn).
     if status in ORDER and 0 < ORDER.index(status) < ORDER.index(VC_ON):
         lab.job.log(f"{dom}: the host-side restart steps stopped at {status} with the vCenter running: recording {VC_ON}")
-        si, ps, cl = _power_system(lab, dom)
-        try:
-            ps.UpdateClusterPowerStatus(cl, VC_ON)
-        finally:
-            Disconnect(si)
+        vsan_call(lab, dom, vim.vsan_update_power_status, VC_ON)
     failures, end = 0, time.time() + 30 * 60
     while True:
         lab.job.step(f"{dom}: vSAN Restart Cluster" + (" (second try)" if failures else ""))
-        si = None
         try:
-            si, ps, cl = _power_system(lab, dom)
-            t = ps.PerformClusterPowerAction(cl, vim.cluster.PerformClusterPowerActionSpec(targetPowerStatus=POWER_ON))
-            WaitForTask(vim.Task(t._moId, si._stub))
+            t = vsan_call(lab, dom, vim.vsan_power_action, POWER_ON)
+            vc(lab, dom).wait_task(t, 3600, 5)
             ds["wizard_off"] = False
             lab.save_record(rec)
             lab.job.log(f"{dom}: vSAN cluster restarted")
@@ -645,26 +587,17 @@ def wizard_on(lab, dom, rec, ensure_ha=None):
                 except Exception as e2:
                     lab.job.log(f"{dom}: HA check before the second restart failed ({str(e2)[-120:]})")
             try:
-                cur = ps.QueryClusterPowerContext(cl).currentClusterPowerStatus
+                cur = vsan_call(lab, dom, vim.vsan_power_context)["currentClusterPowerStatus"]
                 if cur in ORDER and ORDER.index(cur) < ORDER.index(VC_ON):
-                    ps.UpdateClusterPowerStatus(cl, VC_ON)   # see above: the vCenter is up
+                    vsan_call(lab, dom, vim.vsan_update_power_status, VC_ON)   # see above: the vCenter is up
             except Exception:
                 pass
             time.sleep(30)
-        finally:
-            if si is not None:
-                try:
-                    Disconnect(si)
-                except Exception:
-                    pass
 
 
 def repair_timer_raise(lab, doms):
     want = int(lab.b.get("vsan_repair_minutes") or 1440)
     rec = lab.load("vsan-repair.json", {}) or {}
-    if not have_pyvmomi():
-        lab.job.log("vSAN object repair timer not raised: pyVmomi is not installed")
-        return
     for dom in doms:
         if dom in rec or not lab.D(dom).get("cluster", {}).get("vsan", True) or lab.hosts_off(dom) or not lab.sdk_up(lab.vc_ip(dom)):
             continue

@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from hss import health, nsx, power, supfix, vsan
+from hss import health, nsx, power, supfix
 from hss.lab import Refused
 from tests.test_power import lab_up
 
@@ -16,7 +16,7 @@ def patched(p, nsx_state="STABLE", wcp="STARTED", cp_on=True, cp_down=(), status
             mock.patch.object(nsx, "cluster_status", return_value=nsx_state),
             mock.patch.object(supfix, "wcp_state", return_value=wcp),
             mock.patch.object(supfix, "edges_off", return_value=(False, []) if edges_on else (True, ["vna-mgmt-01a (poweredOff)"])),
-            mock.patch.object(vsan, "have_pyvmomi", return_value=False),
+            mock.patch.object(power.Power, "stuck_host_tasks", return_value={}),
             mock.patch.object(power.Power, "clusters", return_value={"mgmt-a": "/dc/host/c"}),
             mock.patch.object(power.Power, "ha_states", return_value=list(ha)),
             mock.patch.object(power.Power, "nsx_nic_vms", return_value=vms),

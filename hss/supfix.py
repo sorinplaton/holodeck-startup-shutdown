@@ -17,7 +17,7 @@ Every check is a fault seen on a Holodeck lab (see docs/lessons-learned.md):
 """
 import json
 
-from . import health, nsx, vks, vsan
+from . import health, nsx, vks
 from .lab import Refused
 
 # The fixes, in the order a repair applies them: id -> (what it does, needs --allow-repairs for part of it)
@@ -115,13 +115,12 @@ def diagnose(p, dom):
                          "clear the lock: see docs/lessons-learned.md"))
     else:
         rows.append(_row("wcp service", "ok" if w == "STARTED" else "bad", w, "" if w == "STARTED" else "start wcp (vmon-cli -r wcp)"))
-    if vsan.have_pyvmomi():
-        try:
-            stuck = p.stuck_host_tasks(dom, 300)
-            rows.append(_row("host maintenance tasks", "bad" if stuck else "ok", stuck or "none hanging",
-                             "cancel; vpxd restart if not cancellable (repair)" if stuck else ""))
-        except Exception as e:
-            rows.append(_row("host maintenance tasks", "info", f"not readable ({str(e)[-80:]})"))
+    try:
+        stuck = p.stuck_host_tasks(dom, 300)
+        rows.append(_row("host maintenance tasks", "bad" if stuck else "ok", stuck or "none hanging",
+                         "cancel; vpxd restart if not cancellable (repair)" if stuck else ""))
+    except Exception as e:
+        rows.append(_row("host maintenance tasks", "info", f"not readable ({str(e)[-80:]})"))
     try:
         cl = p.clusters([dom])[dom]
         ha = p.ha_states(dom, cl)
