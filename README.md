@@ -58,10 +58,8 @@ The tool runs on a Linux machine (developed and tested on an Ubuntu jump host).
 | Need | Detail |
 | --- | --- |
 | Network | The machine reaches the Holodeck networks through the holorouter (`10.1.1.0/24` for site A) and the outer ESXi host or vCenter. Either the Holodeck console VM or a jump host with a route to the holorouter will do. |
-| Python | 3.11 or newer, standard library only. Ubuntu 22.04 ships 3.10, which is too old; Ubuntu 24.04 and later are fine. |
+| Python | 3.11 or newer, standard library only: the tool talks to the vSphere and vSAN APIs itself, so it needs neither `govc` nor `pyVmomi`. Ubuntu 22.04 ships 3.10, which is too old; Ubuntu 24.04 and later are fine. |
 | OpenSSH client | 8.4 or newer. The tool logs in to the appliances with their passwords through `SSH_ASKPASS`, so it needs no SSH keys and no `sshpass`. |
-| `govc` | The [govmomi](https://github.com/vmware/govmomi/releases) CLI, on the `PATH` or in `~/.local/bin`. The tool talks to the outer ESXi host or vCenter through it. |
-| `pyVmomi` | Optional. Without it, the vSAN object repair timer and the stuck-task checks are skipped. |
 | `git` | To clone the repository. |
 | Outer account | A user on the outer ESXi host or vCenter that can power the Holodeck VMs on and off and, on a vCenter, migrate them. |
 | VCF passwords | The JSON export of the VCF passwords (`components[].FQDN`, `credentials[].user` and `password`). A password changed since the export, such as a vCenter root password, goes in a second file with the same layout, listed first: `init --passwords extra.json --passwords export.json`. |
@@ -74,28 +72,16 @@ Discovery tries one root password per vCenter, so the passwords file must be rig
 These steps are for Ubuntu 24.04 or later. On another distribution, install the same packages with its own package
 manager.
 
-**1. Install the packages.** `python3-pyvmomi` is the optional one.
+**1. Install the packages.**
 
 ```sh
 sudo apt update
-sudo apt install -y git python3 openssh-client python3-pyvmomi
+sudo apt install -y git python3 openssh-client
 python3 --version     # 3.11 or newer
 ssh -V                # OpenSSH 8.4 or newer
 ```
 
-The tool starts Python with `-I`, which ignores packages installed with `pip install --user`. Install `pyVmomi` with
-apt, as above, so the tool finds it.
-
-**2. Install `govc`** in `~/.local/bin`:
-
-```sh
-mkdir -p ~/.local/bin
-curl -L "https://github.com/vmware/govmomi/releases/latest/download/govc_$(uname -s)_$(uname -m).tar.gz" \
-  | tar -C ~/.local/bin -xzf - govc
-~/.local/bin/govc version
-```
-
-**3. Clone the repository and run the offline tests.** The tests replay recorded API answers, so they need no lab.
+**2. Clone the repository and run the offline tests.** The tests replay recorded API answers, so they need no lab.
 
 ```sh
 git clone https://github.com/sorinplaton/holodeck-startup-shutdown.git
@@ -103,12 +89,15 @@ cd holodeck-startup-shutdown
 ./tools/check.sh      # ends with OK
 ```
 
-**4. Get the passwords file** (see [The passwords file](#the-passwords-file)). The quickest way, once the lab is
-installed, is to let the tool read SDDC Manager's credential store:
+**3. Run the setup** with the lab running. It asks for the outer ESXi host or vCenter and the holorouter, then for
+SDDC Manager's `admin@local` password: it reads every other password from SDDC Manager's credential store and writes
+them to `~/vcf-passwords.json` (mode 600). No passwords file to prepare.
 
 ```sh
-python3 -I ./holodeck-startup-shutdown passwords-export --sddc sddcmanager-a.site-a.vcf.lab   # asks for admin@local
+python3 -I ./holodeck-startup-shutdown init
 ```
+
+For a scripted setup, set `HSS_SDDC_PASSWORD` and add `--yes`; to use a file you already have, pass `--passwords FILE`.
 
 To update the tool later, run `git pull` in the clone. To remove it, delete the clone and the config and state
 directories listed under [Files](#files).
@@ -120,7 +109,9 @@ the VCF passwords export (`components[].FQDN`, `credentials[].user` and `passwor
 `passwords-export` writes) and SDDC Manager's `GET /v1/credentials` answer saved as is (`elements[]`). An account
 missing from every file gets the Holodeck default password, `VMware123!VMware123!` (or `HSS_DEFAULT_PASSWORD`).
 
-**From the command line (recommended).** `passwords-export` logs in to SDDC Manager as `admin@local`, reads
+**In the setup (recommended).** `init` does it for you: see [Installation](#installation).
+
+**From the command line.** `passwords-export`, to refresh the file later (after a password rotation), logs in to SDDC Manager as `admin@local`, reads
 `/v1/credentials` (every page) and writes the file with mode 600. It never overwrites a file without `--force`.
 
 ```sh
@@ -165,21 +156,15 @@ answer DNS.
 
 ### Running the tool on the holorouter
 
-The holorouter (Photon OS 5) has Python 3.11, OpenSSH 9.1, git and curl, and it reaches both the lab networks and
+The holorouter (Photon OS 5) has Python 3.11, OpenSSH 9.1 and git, and it reaches both the lab networks and
 the outer ESXi host or vCenter, so the tool can run there without a jump host. On the holorouter the tool always
 leaves the router alone: it finds its own address among the machine's, and it cannot power off the machine it runs
 on. As root on the holorouter:
 
 ```sh
-mkdir -p ~/.local/bin
-curl -L "https://github.com/vmware/govmomi/releases/latest/download/govc_$(uname -s)_$(uname -m).tar.gz" \
-  | tar -C ~/.local/bin -xzf - govc
-export PATH=~/.local/bin:$PATH
-pip3 install pyvmomi                 # optional: the vSAN repair timer and the stuck-task checks
 git clone https://github.com/sorinplaton/holodeck-startup-shutdown.git
 cd holodeck-startup-shutdown && ./tools/check.sh
-python3 -I ./holodeck-startup-shutdown passwords-export --sddc sddcmanager-a.site-a.vcf.lab
-python3 -I ./holodeck-startup-shutdown      # the menu; the first run starts the setup
+python3 -I ./holodeck-startup-shutdown      # the menu; the first run starts the setup (asks for admin@local)
 ```
 
 The web page listens on 127.0.0.1; reach it from another machine through SSH: `ssh -L 8765:127.0.0.1:8765

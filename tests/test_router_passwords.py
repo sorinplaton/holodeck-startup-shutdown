@@ -129,3 +129,32 @@ class PasswordsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SetupFetch(unittest.TestCase):
+    """The setup gets the passwords file from SDDC Manager: resolved through the lab DNS, admin@local, mode 600."""
+
+    def test_fetch(self):
+        import types
+        from hss import pwexport, util, wizard
+        lb = {"dns": "10.1.1.1", "sddc_manager": "sddcmanager-a.site-a.vcf.lab"}
+        args = types.SimpleNamespace(sddc=None, passwords_out="/tmp/x/vcf-passwords.json")
+        calls = []
+        with mock.patch.object(util, "resolve", return_value="10.1.1.5") as res, \
+                mock.patch.object(pwexport, "export", side_effect=lambda *a, **k: calls.append((a, k)) or (a[3], 9, 20)), \
+                mock.patch.dict("os.environ", {"HSS_SDDC_PASSWORD": "pw"}):
+            path = wizard.fetch_passwords(lb, args, True)
+        res.assert_called_once_with("sddcmanager-a.site-a.vcf.lab", "10.1.1.1")
+        self.assertEqual(path, "/tmp/x/vcf-passwords.json")
+        self.assertEqual(calls, [(("10.1.1.5", "admin@local", "pw", "/tmp/x/vcf-passwords.json"),
+                                  {"force": True, "sddc_fqdn": "sddcmanager-a.site-a.vcf.lab"})])
+
+    def test_no_password_no_terminal(self):
+        import types
+        from hss import util, wizard
+        args = types.SimpleNamespace(sddc=None, passwords_out=None)
+        with mock.patch.object(util, "resolve", return_value="10.1.1.5"), mock.patch.dict("os.environ", {}, clear=True), \
+                mock.patch("sys.stdin.isatty", return_value=False):
+            with self.assertRaises(SystemExit) as cm:
+                wizard.fetch_passwords({"dns": "10.1.1.1"}, args, True)
+        self.assertIn("HSS_SDDC_PASSWORD", str(cm.exception))

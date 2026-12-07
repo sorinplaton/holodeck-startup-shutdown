@@ -131,7 +131,7 @@ November 2026. Each item below is a failure seen on that lab and the step that n
 
 ## Operations
 
-- **Resume, do not restart.** Most failed runs were one-off glitches (a govc timeout, a 503 during a service restart).
+- **Resume, do not restart.** Most failed runs were one-off glitches (an API timeout, a 503 during a service restart).
   The record makes a second run continue where the first stopped, and one automatic retry covers transient errors.
 - **DRS and nested hosts.** DRS ignored "should" rules at power-on and placed nested hosts on the wrong physical host;
   the start moves them back, keeping their vApp.

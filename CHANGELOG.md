@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (2026-12-07)
+
+- Python standard library only: `govc` and `pyVmomi` are no longer needed. A small vSphere and vSAN API client
+  (`hss/vim.py`, urllib and ElementTree) does what they did: inventory, VM power and vMotion, host maintenance mode,
+  HA, metrics, the vSAN Shutdown and Restart Cluster calls, the vSAN object repair timer, and the stuck-task checks.
+  Its requests match the ones pyVmomi 9.0 sends (`tests/test_vim.py`).
+- The vSAN object repair timer and the stuck host-task checks now always run (they were skipped without pyVmomi).
+- The setup gets the passwords itself: it asks for SDDC Manager's `admin@local` password and writes
+  `~/vcf-passwords.json` (mode 600) from the credential store, so there is no passwords file to prepare. Scripted:
+  `HSS_SDDC_PASSWORD` with `--yes`; `--passwords FILE` still uses a file.
+- README: installation is `git`, `python3` and `openssh-client`; the holorouter needs nothing besides `git clone`.
+
 ## 0.3.0 (2026-12-07)
 
 - New `passwords-export` command: writes the passwords file from SDDC Manager's credential store

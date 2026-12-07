@@ -18,7 +18,7 @@ Supervisor, VCF Automation, VCF Operations and the NSX Edges). Checked against t
 | 2 | Stop the Workload Control Plane service (`vmon-cli -k wcp`) | KB 446899 | While wcp runs it restarts what is stopped below it. |
 | 3 | Pause every VKS cluster (`spec.paused: true`) | VCF 9.1 "Prepare the VKS clusters" | Only clusters this shutdown paused are unpaused later. |
 | 4 | vSphere HA off, only on clusters that use `reboot_helper.py` | VCF 9.1 "Shut Down vSAN and the ESX Hosts in a Workload Domain with vSphere Supervisor" | The vSAN Shutdown Cluster wizard handles HA itself and puts it back at restart. |
-| 5 | vSAN object repair timer raised to 1440 min | KB 327031 | Restored at the end of the start. Needs pyVmomi. |
+| 5 | vSAN object repair timer raised to 1440 min | KB 327031 | Restored at the end of the start. |
 | 6 | Workload domain: Supervisor control plane, VKS workers, VKS control planes, vSphere Pods, other VMs | VCF 9.1 "Shut Down a Workload Domain"; KB 446899 | Pods are forced off: they have no guest OS. |
 | 7 | Workload domain: NSX Edges / VNAs | VCF 9.1 "Shut Down a Workload Domain" | Edges without VMware Tools: OS shutdown through the NSX API. |
 | 8 | Workload domain: its NSX Manager (runs in the management domain) | VCF 9.1 "Shut Down a Workload Domain" | |

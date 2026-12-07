@@ -1,4 +1,4 @@
-"""`init`: the setup wizard. Asks for the outer target and the passwords file, discovers the lab (read-only), writes
+"""`init`: the setup wizard. Asks for the outer target, gets the passwords file from SDDC Manager (or takes one), discovers the lab (read-only), writes
 the config and the inventory, prints what was found and a dry run of the shutdown. Every answer can also be given as
 an option, for a scripted setup."""
 import getpass
@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-from . import config, discovery, power, util
+from . import config, discovery, power, pwexport, util
 from .creds import Creds
 from .creds import problem as creds_problem
 from .job import Job, save_json
@@ -19,7 +19,9 @@ def add_args(p):
     p.add_argument("--outer-url", help="address of that ESXi host or vCenter")
     p.add_argument("--outer-user")
     p.add_argument("--outer-password-file", help="a file you own (chmod 600) holding only the outer password")
-    p.add_argument("--passwords", action="append", help="VCF passwords JSON export (repeat for more than one)")
+    p.add_argument("--passwords", action="append", help="VCF passwords JSON export (repeat for more than one); without it "
+                   "the setup fetches the file from SDDC Manager")
+    p.add_argument("--passwords-out", help="where the setup writes the passwords it fetches (default ~/vcf-passwords.json)")
     p.add_argument("--router", help="holorouter address (default 10.1.1.1)")
     p.add_argument("--leave-router", action="store_true", help="never power the holorouter off or on")
     p.add_argument("--sddc", help="SDDC Manager FQDN (default: from the passwords file)")
@@ -57,6 +59,27 @@ def check_passwords_file(p):
     return creds_problem(d)
 
 
+def fetch_passwords(lb, args, y):
+    """Write the passwords file from SDDC Manager's credential store (pwexport); returns its path."""
+    sd = ask("SDDC Manager FQDN", args.sddc or lb.get("sddc_manager") or "sddcmanager-a.site-a.vcf.lab", y)
+    lb["sddc_manager"] = sd
+    ip = util.resolve(sd, lb["dns"])
+    if not ip:
+        raise SystemExit(f"{sd} does not resolve through {lb['dns']}")
+    out = os.path.expanduser(args.passwords_out or "~/vcf-passwords.json")
+    pw = os.environ.get("HSS_SDDC_PASSWORD")
+    if not pw:
+        if not sys.stdin.isatty():
+            raise SystemExit("no SDDC Manager password: set $HSS_SDDC_PASSWORD, or pass --passwords FILE")
+        pw = getpass.getpass(f"Password for admin@local on {sd} (not saved, only the passwords file is): ")
+    try:
+        path, nc, ncred = pwexport.export(ip, "admin@local", pw, out, force=True, sddc_fqdn=sd)
+    except Exception as e:
+        raise SystemExit(f"could not read the passwords from {sd}: {util.redact(str(e)[-200:], [pw])}")
+    print(f"  wrote {path} (mode 600): {ncred} credential(s) of {nc} component(s)")
+    return path
+
+
 def run(args):
     print("holodeck-startup-shutdown setup. Unofficial, not affiliated with Broadcom; for lab use only.\n"
           "Nothing in the lab is changed by this wizard: discovery only reads.\n")
@@ -90,8 +113,23 @@ def run(args):
     if o["kind"] == "vcenter":
         o["keep_placement"] = yesno("At start, keep each nested host on its physical host (its DRS VM-to-host rule, "
                                     "else where it ran at shutdown)", o.get("keep_placement", True), y)
+    lb["router"] = args.router or ask("Holorouter address", lb["router"], y)
+    lb["dns"] = lb["router"]
+    if not util.tcp_up(lb["router"], 53):
+        raise SystemExit(f"{lb['router']} does not answer DNS: discovery needs the lab running and reachable from this machine")
     default_pw = next((p for p in (lb["passwords"] or []) + [os.path.expanduser("~/passwords-holodeck.json")] if os.path.exists(os.path.expanduser(p))), "")
-    files = args.passwords
+    files, fetched = args.passwords, False
+    interactive = not y and sys.stdin.isatty()
+    # scripted (--yes or no terminal): fetched only when $HSS_SDDC_PASSWORD is set, else the existing file is used
+    if not files and yesno("Get the passwords from SDDC Manager now (asks for its admin@local password)",
+                           interactive or bool(os.environ.get("HSS_SDDC_PASSWORD")), y):
+        main, fetched = fetch_passwords(lb, args, y), True
+        # the extra files (a password changed since the export) stay, read first; the old main file is replaced
+        extra = [p for p in (lb["passwords"] or [])[:-1] if os.path.expanduser(p) != os.path.expanduser(main)
+                 and os.path.exists(os.path.expanduser(p))]
+        if extra:
+            print(f"  Kept, read before it: {', '.join(extra)}")
+        files = extra + [main]
     if not files:
         main = ask("Path to the VCF passwords JSON export", default_pw, y, check_passwords_file)
         extra = [p for p in (lb["passwords"] or []) if os.path.expanduser(p) != os.path.expanduser(main)]
@@ -115,12 +153,9 @@ def run(args):
             raise SystemExit(f"{f}: {why}")
     lb["passwords"] = [os.path.expanduser(f) for f in files]
     creds = Creds(lb["passwords"])
-    lb["router"] = args.router or ask("Holorouter address", lb["router"], y)
-    lb["dns"] = lb["router"]
-    if not util.tcp_up(lb["router"], 53):
-        raise SystemExit(f"{lb['router']} does not answer DNS: discovery needs the lab running and reachable from this machine")
     sd = args.sddc or lb.get("sddc_manager") or next((f for f, c in creds.components() if c == "SDDC Manager"), "")
-    lb["sddc_manager"] = ask("SDDC Manager FQDN", sd, y)
+    if not fetched:
+        lb["sddc_manager"] = ask("SDDC Manager FQDN", sd, y)
     b = cfg["behaviour"]
     b["start_automation"] = yesno("Start VCF Automation at start (it is always shut down cleanly)", b["start_automation"], y)
     b["allow_repairs"] = yesno("Allow automatic repairs (vpxd restart, spherelet restart, Supervisor VM restart)", b["allow_repairs"], y)
