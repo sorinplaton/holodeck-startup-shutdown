@@ -28,7 +28,6 @@ FIXES = {
     "wcp": ("start the wcp service (vmon-cli -r wcp)", False),
     "cp": ("wait for EAM to power the control plane on; wcp restart and HA off/on if it stays off", False),
     "cp-nics": ("control plane NSX adapter: wcp stop, guest shutdown, reload, wcp start", True),
-    "cp-keys": ("control plane booted before wcp, waiting for its keys: wcp stop, guest shutdown, wcp start", True),
     "status": ("wait for config RUNNING / kubernetes READY; spherelet restart if nodes stopped posting status", True),
     "vks-nics": ("VKS node NSX adapters: reload on the host, then connect", False),
     "vks": ("unpause and uncordon the VKS clusters a shutdown changed", False),
@@ -36,7 +35,6 @@ FIXES = {
 # checks of diagnose() -> the fix that addresses them
 CHECK_FIX = {"host maintenance tasks": "tasks", "HA agents": "ha", "NSX ports of powered-off VMs": "ports",
              "wcp service": "wcp", "control plane VM": "cp", "control plane NSX adapters": "cp-nics",
-             "control plane keys": "cp-keys",
              "Supervisor status": "status", "VKS node NSX adapters": "vks-nics", "VKS clusters": "vks"}
 
 
@@ -54,7 +52,7 @@ def parse_fixes(values):
 def suggested(rows):
     """The fixes the diagnosis calls for. A fix that changes the Supervisor is followed by the wait for it."""
     ids = {CHECK_FIX[r["check"]] for r in rows if r["status"] in ("bad", "warn") and r["check"] in CHECK_FIX}
-    if ids & {"tasks", "ha", "wcp", "cp", "cp-nics", "cp-keys"}:
+    if ids & {"tasks", "ha", "wcp", "cp", "cp-nics"}:
         ids |= {"cp", "status"}
     elif "ports" in ids:
         ids.discard("ports")   # VMs that are simply off: their ports matter only when wcp or the control plane starts
@@ -153,10 +151,15 @@ def diagnose(p, dom):
         rows.append(_row("NSX adapters", "info", f"not readable ({str(e)[-80:]})"))
     try:
         waiting = p.cp_without_keys(dom)
-        rows.append(_row("control plane keys", "bad" if waiting else "ok", ", ".join(waiting) or "kubelet running or not waiting",
-                         "booted before wcp: stop wcp, guest shutdown, start wcp (repair)" if waiting else ""))
+        gap = p.catalog_gap(dom) if waiting else None
+        rows.append(_row("control plane key", "block" if gap else "bad" if waiting else "ok",
+                         (f"{', '.join(waiting)} waiting for its key" + (f"; Supervisor {gap} not in the vCenter catalog" if gap else ""))
+                         if waiting else "kubelet running",
+                         "no restart fixes it: the vCenter was upgraded without the Supervisor; upgrade the Supervisor "
+                         "(needs its API) or rebuild it, see docs/lessons-learned.md" if gap else
+                         "wcp has not handed over the key: check wcpsvc.log on the vCenter" if waiting else ""))
     except Exception as e:
-        rows.append(_row("control plane keys", "info", f"not readable ({str(e)[-80:]})"))
+        rows.append(_row("control plane key", "info", f"not readable ({str(e)[-80:]})"))
     try:
         s = health.supervisor_status(lab, dom)
         if s:
@@ -215,8 +218,6 @@ def repair(p, dom, fixes=None):
             cp_ok = bool(p.supervisor_cp_on(dom, cl))
         elif k == "cp-nics" and cp_ok:
             p.fix_supervisor_nics(dom)
-        elif k == "cp-keys" and cp_ok:
-            p.fix_supervisor_keys(dom)
         elif k == "status" and cp_ok:
             p.supervisor_ready(dom)
         elif k == "vks-nics":

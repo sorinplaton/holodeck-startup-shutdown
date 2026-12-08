@@ -9,7 +9,7 @@ CP = "SupervisorControlPlaneVM (1)"
 
 
 def patched(p, nsx_state="STABLE", wcp="STARTED", cp_on=True, cp_down=(), status=("RUNNING", "READY", []), edges_on=True, ha=("master",),
-            place_warn=(), keys=()):
+            place_warn=(), keys=(), gap=None):
     vms = [{"name": CP, "on": cp_on, "down": list(cp_down), "ref": "VirtualMachine:vm-1"},
            {"name": "mon-np-1", "on": True, "down": [], "ref": "VirtualMachine:vm-2"}]
     return [mock.patch.object(type(p.lab), "sdk_up", return_value=True),
@@ -18,6 +18,7 @@ def patched(p, nsx_state="STABLE", wcp="STARTED", cp_on=True, cp_down=(), status
             mock.patch.object(supfix, "edges_off", return_value=(False, []) if edges_on else (True, ["vna-mgmt-01a (poweredOff)"])),
             mock.patch.object(power.Power, "stuck_host_tasks", return_value={}),
             mock.patch.object(power.Power, "cp_without_keys", return_value=list(keys)),
+            mock.patch.object(power.Power, "catalog_gap", return_value=gap),
             mock.patch.object(power.Power, "clusters", return_value={"mgmt-a": "/dc/host/c"}),
             mock.patch.object(power.Power, "ha_states", return_value=list(ha)),
             mock.patch.object(power.Power, "nsx_nic_vms", return_value=vms),
@@ -38,10 +39,16 @@ class Diagnose(unittest.TestCase):
             for x in ps:
                 x.stop()
 
-    def test_cp_waiting_for_keys(self):   # 2026-12-07: control plane booted before wcp ran, kubelet never started
+    def test_cp_waiting_for_key_catalog(self):   # 2026-12-07: vCenter 9.1.2, Supervisor vsc9.1.1.0 not in its catalog
+        rows, _ = self.run_diag(keys=["SupervisorControlPlaneVM (953)"], gap="v1.34.9+vmware.1-vsc9.1.1.0-25712839")
+        r = rows["control plane key"]
+        self.assertEqual(r["status"], "block")
+        self.assertIn("not in the vCenter catalog", r["detail"])
+        self.assertIn("no restart fixes it", r["fix"])
+
+    def test_cp_waiting_for_key_other(self):
         rows, _ = self.run_diag(keys=["SupervisorControlPlaneVM (953)"])
-        self.assertEqual(rows["control plane keys"]["status"], "bad")
-        self.assertIn("cp-keys", supfix.suggested(list(rows.values())))
+        self.assertEqual(rows["control plane key"]["status"], "bad")
 
     def test_healthy(self):
         rows, _ = self.run_diag()

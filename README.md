@@ -239,6 +239,7 @@ with the fix that addresses it, then the list of suggested fixes. Nothing change
 | `wcp` | wcp service running | Start wcp |
 | `cp` | Control plane VM powered on | Wait for EAM; if it stays off: wcp stop, HA off/on, wcp start (never a power-on by hand) |
 | `cp-nics` | Control plane NSX adapter disconnected | wcp stop, guest shutdown, reload, wcp start (`--allow-repairs`) |
+| | Control plane key: the VM waits for its key because the Supervisor version is not in the vCenter's catalog (vCenter upgraded without the Supervisor) | None: no restart fixes it. Upgrade the Supervisor right after every vCenter upgrade; once it is stuck, it has to be rebuilt. See [docs/lessons-learned.md](docs/lessons-learned.md). |
 | `status` | Config RUNNING / kubernetes READY | Wait for it; spherelet restart on the hosts when nodes stopped posting status (`--allow-repairs`) |
 | `vks-nics` | VKS node NSX adapter disconnected | Reload on the host, then connect the adapter |
 | `vks` | VKS clusters left paused or cordoned by a shutdown | Unpause and uncordon what the shutdown changed |

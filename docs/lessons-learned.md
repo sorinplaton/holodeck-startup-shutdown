@@ -10,7 +10,11 @@ November 2026. Each item below is a failure seen on that lab and the step that n
   plane VM started that way waited forever for its key; the cause turned out to be a Supervisor version missing from
   the vCenter catalog after a vCenter upgrade (wcp aborted every sync before it delivered the key), not the power-on
   itself. Upgrade the Supervisor after a vCenter upgrade, before any cold shutdown. vCenter refuses administrator
-  vMotion and NIC connect on that VM.
+  vMotion and NIC connect on that VM. It happened again on the management domain after its vCenter went to 9.1.2 with
+  the Supervisor still on `vsc9.1.1.0`: in the VM, `hypercrypt` logs "Keys not present in /dev/shm/secret, will wait
+  indefinitely", kubelet and etcd stay inactive, the Supervisor VIP does not answer, and wcpsvc.log repeats "supervisor
+  version ... not found in catalog". A wcp restart with a guest shutdown of the control plane changed nothing.
+  `supervisor-fix` and the start report it as "control plane key" (blocking, no automatic fix).
 - **vSAN Restart Cluster and the Supervisor.** A Restart Cluster on a workload domain with vSphere Supervisor ended
   "Wait for HA enable failed" and left the cluster disabled (EAM and DRS refused every action). VCF 9.1 documents
   `reboot_helper.py` for such domains, which the tool follows; for the wizard path it checks the HA agents and runs the

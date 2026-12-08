@@ -680,10 +680,9 @@ class Power:
         return True
 
     def cp_without_keys(self, dom):
-        """Running control plane VMs still waiting for their keys. A vSAN Restart Cluster powers the control plane on
-        with the hosts, before the start runs wcp; hypercrypt in the VM then waits for keys wcp hands over only at a
-        power-on it handles, and kubelet, etcd and the API never start (2026-12-07, mgmt-a: Supervisor CONFIGURING,
-        VIP down). Read on each VM's own address: the Supervisor VIP is down in that state."""
+        """Running control plane VMs still waiting for their key: hypercrypt waits ("Keys not present in
+        /dev/shm/secret"), so kubelet, etcd and the API never start, the Supervisor stays CONFIGURING and its VIP is
+        down. Read on each VM's own address."""
         _, pw = vks.access(lambda c: self.lab.vc_shell(dom, c))
         out = []
         for name, ip in self.lab.vm_ips("SupervisorControlPlaneVM", dom):
@@ -693,13 +692,30 @@ class Power:
                 out.append(name)
         return out
 
-    def fix_supervisor_keys(self, dom):
+    def catalog_gap(self, dom):
+        """The Supervisor version wcp cannot find in the vCenter's catalog, or None. After a vCenter upgrade without a
+        Supervisor upgrade, wcp aborts every sync on it before it uploads the control plane's key, so a control plane
+        that boots (any cold start) waits for its key forever. Seen 2026-10-16 (wld01-a, vCenter 9.1.1) and 2026-12-07
+        (mgmt-a, vCenter 9.1.2, Supervisor vsc9.1.1.0). Restarting wcp, EAM or vpxd, or the VM, does not help."""
+        out = self.lab.vc_shell(dom, "tail -n 20000 /var/log/vmware/wcp/wcpsvc.log | grep 'not found in catalog' | tail -1")
+        m = re.search(r"supervisor version (\S+) not found in catalog", out)
+        return m.group(1) if m else None
+
+    def supervisor_keys_stuck(self, dom):
+        """True (and a job error saying why and what to do) when the control plane waits for a key wcp will not send."""
         try:
-            bad = self.cp_without_keys(dom)
-            if bad and self.restart_cp(dom, bad, f"waiting for its keys, it booted before wcp ran ({', '.join(bad)})"):
-                self.lab.wait_for(f"{dom} control plane keys", lambda: not self.cp_without_keys(dom), 900, 30)
+            waiting = self.cp_without_keys(dom)
+            if not waiting:
+                return False
+            gap = self.catalog_gap(dom)
+            why = (f"Supervisor version {gap} is not in the vCenter's catalog (vCenter upgraded without the Supervisor): wcp "
+                   "aborts every sync before it hands over the control plane key, and no restart changes that"
+                   if gap else "wcp has not handed over the control plane key")
+            self.job.add_error(f"{dom} Supervisor", f"{', '.join(waiting)} waiting for its key: {why}. See docs/lessons-learned.md")
+            return True
         except Exception as e:
-            self.job.add_error(f"{dom} Supervisor", f"control plane key check or repair failed: {str(e)[-150:]}")
+            self.job.log(f"{dom}: control plane key check not possible ({str(e)[-120:]})")
+            return False
 
     # ---------------------------------------------------------------- maintenance mode, placement
     def in_mm(self, ip):
@@ -1146,8 +1162,8 @@ class Power:
             lab.vc_shell(dom, "vmon-cli -r wcp")
             if self.supervisor_cp_on(dom, cl):
                 self.fix_supervisor_nics(dom)   # before the RUNNING wait: an adapter fault never reaches RUNNING
-                self.fix_supervisor_keys(dom)   # nor does a control plane that booted before wcp ran
-                self.supervisor_ready(dom)
+                if not self.supervisor_keys_stuck(dom):   # nor does a control plane without its key: no wait
+                    self.supervisor_ready(dom)
             self.fix_nsx_nics(dom)
             if dom == mg:   # do not hold the workload domains back for it; joined before the final pass
                 t = threading.Thread(target=self.vks_resume, args=(dom, 600), name=f"vks-resume-{dom}", daemon=True)
