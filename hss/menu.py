@@ -18,7 +18,7 @@ MENU = [
     ("6", "Supervisor check, and fixes if needed"),
     ("7", "Reactivate VKS clusters a shutdown left paused or cordoned"),
     ("8", "Discover the lab again (read-only)"),
-    ("9", "Setup again (outer target, passwords file, discovery)"),
+    ("9", "Setup again (outer target, passwords from SDDC Manager, discovery)"),
     ("w", "Web page (status, buttons, live log) until Ctrl+C"),
     ("q", "Quit"),
 ]
@@ -64,8 +64,9 @@ def run(main, cfg_path=None):
     print(f"holodeck-startup-shutdown. {DISCLAIMER}\n")
     cfg = _cfg(cfg_path)
     if cfg is None or not load_json(os.path.join(config.state_dir(cfg), "inventory.json")):
-        print("No setup yet: the setup asks where the Holodeck VMs run (an ESXi host or a vCenter), for the VCF passwords\n"
-              "file, and discovers the lab (read-only; the lab must be running).")
+        print("No setup yet: the setup asks where the Holodeck VMs run (an ESXi host or a vCenter) and for SDDC Manager's\n"
+              "admin@local password, reads the other passwords from SDDC Manager, and discovers the lab (read-only; the lab\n"
+              "must be running).")
         if not yes("Run the setup now?", True):
             return 0
         main(base + ["init"])

@@ -10,6 +10,9 @@
 - The setup gets the passwords itself: it asks for SDDC Manager's `admin@local` password and writes
   `~/vcf-passwords.json` (mode 600) from the credential store, so there is no passwords file to prepare. Scripted:
   `HSS_SDDC_PASSWORD` with `--yes`; `--passwords FILE` still uses a file.
+- `supervisor-fix` and the start check whether the Supervisor control plane waits for its key. When the vCenter's
+  log says the Supervisor version is not in its catalog (a vCenter upgraded without the Supervisor), they report the
+  cause as blocking and the start skips the wait for a Supervisor that cannot come up.
 - README: installation is `git`, `python3` and `openssh-client`; the holorouter needs nothing besides `git clone`.
 
 ## 0.3.0 (2026-12-07)
