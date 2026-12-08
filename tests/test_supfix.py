@@ -9,7 +9,7 @@ CP = "SupervisorControlPlaneVM (1)"
 
 
 def patched(p, nsx_state="STABLE", wcp="STARTED", cp_on=True, cp_down=(), status=("RUNNING", "READY", []), edges_on=True, ha=("master",),
-            place_warn=()):
+            place_warn=(), keys=()):
     vms = [{"name": CP, "on": cp_on, "down": list(cp_down), "ref": "VirtualMachine:vm-1"},
            {"name": "mon-np-1", "on": True, "down": [], "ref": "VirtualMachine:vm-2"}]
     return [mock.patch.object(type(p.lab), "sdk_up", return_value=True),
@@ -17,6 +17,7 @@ def patched(p, nsx_state="STABLE", wcp="STARTED", cp_on=True, cp_down=(), status
             mock.patch.object(supfix, "wcp_state", return_value=wcp),
             mock.patch.object(supfix, "edges_off", return_value=(False, []) if edges_on else (True, ["vna-mgmt-01a (poweredOff)"])),
             mock.patch.object(power.Power, "stuck_host_tasks", return_value={}),
+            mock.patch.object(power.Power, "cp_without_keys", return_value=list(keys)),
             mock.patch.object(power.Power, "clusters", return_value={"mgmt-a": "/dc/host/c"}),
             mock.patch.object(power.Power, "ha_states", return_value=list(ha)),
             mock.patch.object(power.Power, "nsx_nic_vms", return_value=vms),
@@ -36,6 +37,11 @@ class Diagnose(unittest.TestCase):
         finally:
             for x in ps:
                 x.stop()
+
+    def test_cp_waiting_for_keys(self):   # 2026-12-07: control plane booted before wcp ran, kubelet never started
+        rows, _ = self.run_diag(keys=["SupervisorControlPlaneVM (953)"])
+        self.assertEqual(rows["control plane keys"]["status"], "bad")
+        self.assertIn("cp-keys", supfix.suggested(list(rows.values())))
 
     def test_healthy(self):
         rows, _ = self.run_diag()
@@ -144,3 +150,24 @@ class Repair(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeysCheck(unittest.TestCase):
+    """cp_without_keys reads each control plane VM on its own address: kubelet down and hypercrypt waiting."""
+
+    def check(self, txt):
+        p = power.Power(lab_up())
+        lab = p.lab
+        with mock.patch.object(type(lab), "vc_shell", return_value="IP: 10.1.1.85\nPWD: secret\n"), \
+                mock.patch.object(type(lab), "vm_ips", return_value=[("SupervisorControlPlaneVM (953)", "10.1.1.86")]), \
+                mock.patch.object(lab, "_ssh", return_value=(0, txt)) as ssh:
+            out = p.cp_without_keys("mgmt-a")
+        self.assertEqual(ssh.call_args[0][:3], ("10.1.1.86", "root", "secret"))
+        return out
+
+    def test_waiting(self):
+        self.assertEqual(self.check("kubelet=inactive\nhypercrypt.py[609]: INFO:__main__:Keys not present in /dev/shm/secret, "
+                                    "will wait indefinitely...\n"), ["SupervisorControlPlaneVM (953)"])
+
+    def test_running(self):
+        self.assertEqual(self.check("kubelet=active\nhypercrypt.py[609]: INFO:__main__:Keys not present\n"), [])

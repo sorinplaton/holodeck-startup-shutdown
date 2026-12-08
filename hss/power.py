@@ -653,25 +653,53 @@ class Power:
             if not bad:
                 return
             what = "; ".join(f"{n}: {', '.join(a)}" for n, a in bad.items())
-            if not self.lab.b.get("allow_repairs"):
-                self.job.add_error(f"{dom} Supervisor", f"control plane VM started with a disconnected NSX adapter ({what}); "
-                                                        "run with --allow-repairs to restart it through wcp")
+            if not self.restart_cp(dom, list(bad), f"started with a disconnected NSX adapter ({what})"):
                 return
-            self.job.step(f"{dom}: Supervisor control plane VM has a disconnected NSX adapter ({what}), restarting it through wcp")
-            self.lab.vc_shell(dom, "vmon-cli -k wcp")
-            try:
-                self.lab.stop_vms([v for ip in self.lab.hosts(dom) for v in self.lab.host_vms(ip) if v["name"] in bad and v["state"] == "poweredOn"])
-                self.nsx_port_reload(dom, bad)
-                time.sleep(15)
-            finally:   # wcp is never left stopped, even when the guest shutdown was refused
-                self.lab.vc_shell(dom, "vmon-cli -r wcp")
-            self.lab.wait_for(f"{dom} Supervisor control plane", lambda: self.cp_vms_on(dom), 900, 30)
             time.sleep(60)
             left = self.cp_nics_down(dom)
             if left:
                 self.job.add_error(f"{dom} Supervisor", "control plane VM adapter still disconnected after the restart")
         except Exception as e:
             self.job.add_error(f"{dom} Supervisor", f"adapter check or repair failed: {str(e)[-150:]}")
+
+    def restart_cp(self, dom, names, why):
+        """Restart Supervisor control plane VMs the way wcp expects (needs allow_repairs): stop wcp, guest shutdown,
+        reload on the host, start wcp; EAM powers them on and wcp hands them their keys. True when it ran."""
+        if not self.lab.b.get("allow_repairs"):
+            self.job.add_error(f"{dom} Supervisor", f"control plane VM {why}; run with --allow-repairs to restart it through wcp")
+            return False
+        self.job.step(f"{dom}: Supervisor control plane VM {why}, restarting it through wcp")
+        self.lab.vc_shell(dom, "vmon-cli -k wcp")
+        try:
+            self.lab.stop_vms([v for ip in self.lab.hosts(dom) for v in self.lab.host_vms(ip) if v["name"] in names and v["state"] == "poweredOn"])
+            self.nsx_port_reload(dom, names)
+            time.sleep(15)
+        finally:   # wcp is never left stopped, even when the guest shutdown was refused
+            self.lab.vc_shell(dom, "vmon-cli -r wcp")
+        self.lab.wait_for(f"{dom} Supervisor control plane", lambda: self.cp_vms_on(dom), 900, 30)
+        return True
+
+    def cp_without_keys(self, dom):
+        """Running control plane VMs still waiting for their keys. A vSAN Restart Cluster powers the control plane on
+        with the hosts, before the start runs wcp; hypercrypt in the VM then waits for keys wcp hands over only at a
+        power-on it handles, and kubelet, etcd and the API never start (2026-12-07, mgmt-a: Supervisor CONFIGURING,
+        VIP down). Read on each VM's own address: the Supervisor VIP is down in that state."""
+        _, pw = vks.access(lambda c: self.lab.vc_shell(dom, c))
+        out = []
+        for name, ip in self.lab.vm_ips("SupervisorControlPlaneVM", dom):
+            rc, txt = self.lab._ssh(ip, "root", pw, "echo kubelet=$(systemctl is-active kubelet); "
+                                    "journalctl -b -u hypercrypt --no-pager 2>/dev/null | tail -3", timeout=60)
+            if "kubelet=active" not in txt and "Keys not present" in txt:
+                out.append(name)
+        return out
+
+    def fix_supervisor_keys(self, dom):
+        try:
+            bad = self.cp_without_keys(dom)
+            if bad and self.restart_cp(dom, bad, f"waiting for its keys, it booted before wcp ran ({', '.join(bad)})"):
+                self.lab.wait_for(f"{dom} control plane keys", lambda: not self.cp_without_keys(dom), 900, 30)
+        except Exception as e:
+            self.job.add_error(f"{dom} Supervisor", f"control plane key check or repair failed: {str(e)[-150:]}")
 
     # ---------------------------------------------------------------- maintenance mode, placement
     def in_mm(self, ip):
@@ -1118,6 +1146,7 @@ class Power:
             lab.vc_shell(dom, "vmon-cli -r wcp")
             if self.supervisor_cp_on(dom, cl):
                 self.fix_supervisor_nics(dom)   # before the RUNNING wait: an adapter fault never reaches RUNNING
+                self.fix_supervisor_keys(dom)   # nor does a control plane that booted before wcp ran
                 self.supervisor_ready(dom)
             self.fix_nsx_nics(dom)
             if dom == mg:   # do not hold the workload domains back for it; joined before the final pass
