@@ -46,23 +46,25 @@ the less obvious steps are in [docs/lessons-learned.md](docs/lessons-learned.md)
 - **No destructive repairs** unless `--allow-repairs`: vpxd restart, spherelet restart, the Supervisor control plane
   restart. Without the flag the tool reports the problem and the command that fixes it.
 - `nsx-corfu` only reads unless `--fix` (which backs up `/config/corfu` first).
-- **No passwords are stored.** They are read at run time from the VCF passwords JSON export; the Holodeck default
+- **No passwords are stored** by the tool outside the passwords file the setup writes (mode 600). They are read at run time from that file; the Holodeck default
   password is the fallback. The outer target's password comes from an environment variable or a file the user owns.
   Secrets are redacted from logs and errors.
 - One job at a time (a lock file).
 
 ## Requirements
 
-The tool runs on a Linux machine (developed and tested on an Ubuntu jump host).
+The tool runs on a Linux machine (developed and tested on an Ubuntu jump host), or on the holorouter itself: the
+holorouter already has Python 3.11, OpenSSH and git, so nothing is installed there (see
+[Running the tool on the holorouter](#running-the-tool-on-the-holorouter)).
 
 | Need | Detail |
 | --- | --- |
-| Network | The machine reaches the Holodeck networks through the holorouter (`10.1.1.0/24` for site A) and the outer ESXi host or vCenter. Either the Holodeck console VM or a jump host with a route to the holorouter will do. |
+| Network | The machine reaches the Holodeck networks through the holorouter (`10.1.1.0/24` for site A) and the outer ESXi host or vCenter. The Holodeck console VM, a jump host with a route to the holorouter, or the holorouter itself will do. |
 | Python | 3.11 or newer, standard library only: the tool talks to the vSphere and vSAN APIs itself, so it needs neither `govc` nor `pyVmomi`. Ubuntu 22.04 ships 3.10, which is too old; Ubuntu 24.04 and later are fine. |
 | OpenSSH client | 8.4 or newer. The tool logs in to the appliances with their passwords through `SSH_ASKPASS`, so it needs no SSH keys and no `sshpass`. |
 | `git` | To clone the repository. |
 | Outer account | A user on the outer ESXi host or vCenter that can power the Holodeck VMs on and off and, on a vCenter, migrate them. |
-| VCF passwords | The JSON export of the VCF passwords (`components[].FQDN`, `credentials[].user` and `password`). A password changed since the export, such as a vCenter root password, goes in a second file with the same layout, listed first: `init --passwords extra.json --passwords export.json`. |
+| VCF passwords | SDDC Manager's `admin@local` password. The setup reads every other password from SDDC Manager and writes the passwords file itself: see [The passwords file](#the-passwords-file). A password changed outside SDDC Manager, such as a vCenter root password, goes in a second file with the same layout, listed first: `init --passwords extra.json --passwords export.json`. |
 
 A vCenter 9.1 locks its root account after three failed logins, and the lock stays until it is cleared by hand.
 Discovery tries one root password per vCenter, so the passwords file must be right before the first run.
@@ -104,12 +106,22 @@ directories listed under [Files](#files).
 
 ## The passwords file
 
-The tool reads the passwords at run time from one or more JSON files and never stores them. It reads two layouts:
+The tool reads the passwords at run time from one or more JSON files and keeps no other copy. It reads two layouts:
 the VCF passwords export (`components[].FQDN`, `credentials[].user` and `password`, which is also what
 `passwords-export` writes) and SDDC Manager's `GET /v1/credentials` answer saved as is (`elements[]`). An account
 missing from every file gets the Holodeck default password, `VMware123!VMware123!` (or `HSS_DEFAULT_PASSWORD`).
 
-**In the setup (recommended).** `init` does it for you: see [Installation](#installation).
+**In the setup (recommended).** `init` asks for SDDC Manager's `admin@local` password (hidden prompt),
+then:
+
+1. resolves the SDDC Manager FQDN through the lab DNS on the holorouter;
+2. asks SDDC Manager for a token as `admin@local` (`POST /v1/tokens`);
+3. reads the credential store (`GET /v1/credentials`, every page);
+4. writes the accounts that have a password, and the `admin@local` login it used, to `~/vcf-passwords.json`
+   (mode 600; `--passwords-out` changes the path).
+
+Without prompts: `HSS_OUTER_PASSWORD='...' HSS_SDDC_PASSWORD='...' ./holodeck-startup-shutdown init --yes --outer-url ADDRESS`
+(the outer address has no default on a first run).
 
 **From the command line.** `passwords-export`, to refresh the file later (after a password rotation), logs in to SDDC Manager as `admin@local`, reads
 `/v1/credentials` (every page) and writes the file with mode 600. It never overwrites a file without `--force`.
@@ -182,11 +194,11 @@ python3 -I ./holodeck-startup-shutdown        # the menu; the first run starts t
 ```
 
 The setup asks where the Holodeck VMs run (an ESXi host or a vCenter), its address, user and password (asked, never
-stored), and the VCF passwords JSON export, then discovers the lab (read-only). The same steps as commands:
+stored), the holorouter and SDDC Manager's `admin@local` password (it fetches the other passwords), then discovers the lab (read-only). The same steps as commands:
 
 ```sh
 export HSS_OUTER_PASSWORD='...'          # password of the outer ESXi host or vCenter (not saved)
-python3 -I ./holodeck-startup-shutdown init       # setup: outer target, passwords file, discovery, dry run
+python3 -I ./holodeck-startup-shutdown init       # setup: outer target, passwords from SDDC Manager, discovery, dry run
 python3 -I ./holodeck-startup-shutdown plan       # what a shutdown and a start would do (read-only)
 python3 -I ./holodeck-startup-shutdown shutdown --execute
 python3 -I ./holodeck-startup-shutdown start --execute
