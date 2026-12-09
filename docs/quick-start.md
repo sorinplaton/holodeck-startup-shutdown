@@ -64,6 +64,9 @@ layout and list it first: `init --passwords extra.json --passwords ~/vcf-passwor
 
 ## 3. Check health and preview the plan
 
+Every command after the setup logs in to the outer ESXi host or vCenter. It asks for that password at a terminal;
+`export HSS_OUTER_PASSWORD='...'` saves typing it each time (it is never stored).
+
 `shutdown` and `start` only print their plan unless `--execute` is given. Run them bare first and read the order.
 `health` asks every appliance, VCF runtime and VKS cluster to answer; fix anything red before a real shutdown.
 
@@ -85,10 +88,12 @@ shutdown record that the start reads. It asks for confirmation (`--yes` skips it
 python3 -I ./holodeck-startup-shutdown shutdown --execute --require-healthy
 ```
 
-> **Over SSH, run it with nohup.** A run started at the SSH prompt stops when the session drops. Follow it with
+> **Over SSH, run it with nohup.** A run started at the SSH prompt stops when the session drops. A background run has
+> no terminal, so it needs the outer password in `HSS_OUTER_PASSWORD` and `--yes` for the confirmation. Follow it with
 > `status` or `tail -f run.out`.
 
 ```sh
+export HSS_OUTER_PASSWORD='...'          # outer ESXi or vCenter password
 nohup python3 -I ./holodeck-startup-shutdown shutdown --execute --yes --require-healthy > run.out 2>&1 &
 python3 -I ./holodeck-startup-shutdown status
 ```
