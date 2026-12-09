@@ -66,14 +66,15 @@ def fetch_passwords(lb, args, y):
     ip = util.resolve(sd, lb["dns"])
     if not ip:
         raise SystemExit(f"{sd} does not resolve through {lb['dns']}")
+    user = ask("SDDC Manager API user", "admin@local", y)
     out = os.path.expanduser(args.passwords_out or "~/vcf-passwords.json")
     pw = os.environ.get("HSS_SDDC_PASSWORD")
     if not pw:
         if not sys.stdin.isatty():
             raise SystemExit("no SDDC Manager password: set $HSS_SDDC_PASSWORD, or pass --passwords FILE")
-        pw = getpass.getpass(f"Password for admin@local on {sd} (not saved, only the passwords file is): ")
+        pw = getpass.getpass(f"Password for {user} on {sd} (not saved, only the passwords file is): ")
     try:
-        path, nc, ncred = pwexport.export(ip, "admin@local", pw, out, force=True, sddc_fqdn=sd)
+        path, nc, ncred = pwexport.export(ip, user, pw, out, force=True, sddc_fqdn=sd)
     except Exception as e:
         raise SystemExit(f"could not read the passwords from {sd}: {util.redact(str(e)[-200:], [pw])}")
     print(f"  wrote {path} (mode 600): {ncred} credential(s) of {nc} component(s)")

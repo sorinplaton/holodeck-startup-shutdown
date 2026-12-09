@@ -123,12 +123,14 @@ then:
 Without prompts: `HSS_OUTER_PASSWORD='...' HSS_SDDC_PASSWORD='...' ./holodeck-startup-shutdown init --yes --outer-url ADDRESS`
 (the outer address has no default on a first run).
 
-**From the command line.** `passwords-export`, to refresh the file later (after a password rotation), logs in to SDDC Manager as `admin@local`, reads
+**From the command line.** `passwords-export`, to refresh the file later (after a password rotation), asks for the SDDC Manager address (default from the config, else `sddcmanager-a.site-a.vcf.lab`), the API user (default `admin@local`) and its password, then reads
 `/v1/credentials` (every page) and writes the file with mode 600. It never overwrites a file without `--force`.
 
 ```sh
-export HSS_SDDC_PASSWORD='...'        # or leave it unset and type it at the prompt
-python3 -I ./holodeck-startup-shutdown passwords-export --sddc sddcmanager-a.site-a.vcf.lab --out ~/vcf-passwords.json
+python3 -I ./holodeck-startup-shutdown passwords-export     # asks for SDDC Manager, user and password
+
+# scripted, no questions:
+HSS_SDDC_PASSWORD='...' python3 -I ./holodeck-startup-shutdown passwords-export --yes --sddc sddcmanager-a.site-a.vcf.lab --out ~/vcf-passwords.json
 ```
 
 **With the API directly.** The same two calls with curl and jq, saved as is (the tool reads this layout):
@@ -230,7 +232,7 @@ Not managed         nsx-gm-01a   NSX Federation Global Manager: stopped and star
 | `start --cold [--execute]` | No shutdown record (a power cut): the full ordered start from the last start's record (`power-record.last.json`), leaving running what HA already restarted; without that record, router, then the nested hosts, out of maintenance mode. |
 | `status [--json]` | Job, shutdown record, power state of the Holodeck VMs. |
 | `health [--json] [--no-vks]` | Asks every appliance, both VCF runtimes, every runtime service and every VKS cluster to answer. Read-only. `--no-vks` skips the VKS clusters (they need the vCenter root shell). |
-| `passwords-export [--sddc HOST] [--user U] [--out FILE] [--force]` | Writes the passwords file from SDDC Manager's credential store (`/v1/credentials`), mode 600. See [The passwords file](#the-passwords-file). |
+| `passwords-export [--sddc HOST] [--user U] [--out FILE] [--force] [--yes]` | Writes the passwords file from SDDC Manager's credential store (`/v1/credentials`), mode 600. See [The passwords file](#the-passwords-file). |
 | `services [runtime] [--json] [--all-checks]` | Every service of the VCF runtimes: status and version, the runtime's own health checks (the failing ones, or all with `--all-checks`) and the nodes. Read-only. Exit 1 when a runtime that is on is down; a noncritical failure is a warning. |
 | `web` | One page: status, plan, Shut down / Start, runtime services, Supervisor fix, live log. Listens on 127.0.0.1 by default. |
 | `supervisor-fix <domain> [--execute] [--fix ID[,ID]] [--allow-repairs]` | Diagnose a Supervisor that did not come back (read-only), then apply the suggested or chosen fixes. `--list-fixes` lists them. See below. |

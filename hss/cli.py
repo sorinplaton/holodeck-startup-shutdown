@@ -153,17 +153,28 @@ def cmd_services(args):
 
 
 def cmd_passwords_export(args):
-    """Write the passwords file from SDDC Manager's credential store (read-only on the lab side; file mode 600)."""
-    from . import pwexport
+    """Write the passwords file from SDDC Manager's credential store (read-only on the lab side; file mode 600).
+
+    At a terminal it asks for the SDDC Manager, the API user and the password, proposing the defaults
+    (--sddc or the config, else the Holodeck name; --user or admin@local). --yes or no terminal: the defaults,
+    and the password from $HSS_SDDC_PASSWORD."""
+    from . import pwexport, wizard
     sddc = args.sddc
     if not sddc:
         try:
             sddc = config.load(args.config)["lab"].get("sddc_manager")
         except FileNotFoundError:
             sddc = None
-    if not sddc:
-        raise SystemExit("give the SDDC Manager FQDN or address: passwords-export --sddc sddcmanager-a.site-a.vcf.lab")
-    pw = os.environ.get("HSS_SDDC_PASSWORD") or getpass.getpass(f"Password for {args.user} on {sddc}: ")
+    interactive = sys.stdin.isatty() and not args.yes
+    sddc = wizard.ask("SDDC Manager FQDN or address", sddc or "sddcmanager-a.site-a.vcf.lab", not interactive)
+    user = wizard.ask("SDDC Manager API user", args.user or "admin@local", not interactive)
+    args.user = user
+    pw = None if interactive else os.environ.get("HSS_SDDC_PASSWORD")
+    if not pw:
+        if not sys.stdin.isatty():
+            raise SystemExit("no SDDC Manager password: set $HSS_SDDC_PASSWORD (no terminal to ask)")
+        while not pw:
+            pw = getpass.getpass(f"Password for {user} on {sddc} (not saved, only the passwords file is): ")
     try:
         path, nc, ncred = pwexport.export(sddc, args.user, pw, args.out, args.force)
     except FileExistsError as e:
@@ -309,10 +320,11 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-vks", action="store_true", help="skip the VKS clusters (they need the vCenter root shell)")
     p = sp.add_parser("passwords-export", help="write the passwords file from SDDC Manager's credential store (mode 600)")
-    p.add_argument("--sddc", help="SDDC Manager FQDN or address (default: from the config)")
-    p.add_argument("--user", default="admin@local", help="SDDC Manager API user (default admin@local); password from HSS_SDDC_PASSWORD or a prompt")
+    p.add_argument("--sddc", help="SDDC Manager FQDN or address (asked at a terminal; default from the config, else sddcmanager-a.site-a.vcf.lab)")
+    p.add_argument("--user", help="SDDC Manager API user (default admin@local)")
     p.add_argument("--out", default="~/vcf-passwords.json", help="file to write (default ~/vcf-passwords.json)")
     p.add_argument("--force", action="store_true", help="overwrite the file if it exists")
+    p.add_argument("--yes", action="store_true", help="no questions: the defaults, password from $HSS_SDDC_PASSWORD")
     p = sp.add_parser("services", help="health of every service in the VCF runtimes: status, their own checks, nodes (read-only)")
     p.add_argument("runtime", nargs="?", help="only this runtime (inventory name, for example vsp-01a)")
     p.add_argument("--json", action="store_true")
