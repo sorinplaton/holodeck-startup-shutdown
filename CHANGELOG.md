@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `passwords-export` asks for the SDDC Manager address (default from `--sddc` or the config, else
+  `sddcmanager-a.site-a.vcf.lab`), the API user (default `admin@local`) and the password. New `--yes`: no questions,
+  the defaults and `HSS_SDDC_PASSWORD`, as without a terminal. At a terminal `HSS_SDDC_PASSWORD` is used only with `--yes`.
+- The setup also asks for the SDDC Manager API user instead of always using `admin@local`.
+
 ## 0.4.0 (2026-12-07)
 
 - Python standard library only: `govc` and `pyVmomi` are no longer needed. A small vSphere and vSAN API client

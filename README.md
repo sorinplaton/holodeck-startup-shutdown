@@ -92,7 +92,7 @@ cd holodeck-startup-shutdown
 ```
 
 **3. Run the setup** with the lab running. It asks for the outer ESXi host or vCenter and the holorouter, then for
-SDDC Manager's `admin@local` password: it reads every other password from SDDC Manager's credential store and writes
+SDDC Manager (FQDN, API user, default `admin@local`) and its password: it reads every other password from SDDC Manager's credential store and writes
 them to `~/vcf-passwords.json` (mode 600). No passwords file to prepare.
 
 ```sh
@@ -111,13 +111,13 @@ the VCF passwords export (`components[].FQDN`, `credentials[].user` and `passwor
 `passwords-export` writes) and SDDC Manager's `GET /v1/credentials` answer saved as is (`elements[]`). An account
 missing from every file gets the Holodeck default password, `VMware123!VMware123!` (or `HSS_DEFAULT_PASSWORD`).
 
-**In the setup (recommended).** `init` asks for SDDC Manager's `admin@local` password (hidden prompt),
-then:
+**In the setup (recommended).** `init` asks for the SDDC Manager FQDN (default `sddcmanager-a.site-a.vcf.lab`),
+the API user (default `admin@local`) and its password (hidden prompt), then:
 
 1. resolves the SDDC Manager FQDN through the lab DNS on the holorouter;
-2. asks SDDC Manager for a token as `admin@local` (`POST /v1/tokens`);
+2. asks SDDC Manager for a token as that user (`POST /v1/tokens`);
 3. reads the credential store (`GET /v1/credentials`, every page);
-4. writes the accounts that have a password, and the `admin@local` login it used, to `~/vcf-passwords.json`
+4. writes the accounts that have a password, and the login it used, to `~/vcf-passwords.json`
    (mode 600; `--passwords-out` changes the path).
 
 Without prompts: `HSS_OUTER_PASSWORD='...' HSS_SDDC_PASSWORD='...' ./holodeck-startup-shutdown init --yes --outer-url ADDRESS`
