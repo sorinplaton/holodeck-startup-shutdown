@@ -189,6 +189,8 @@ and the web page show where a run is.
 
 ## Quick start
 
+Step by step from the downloaded ZIP (setup, passwords, dry run, shutdown, start): [docs/quick-start.md](docs/quick-start.md).
+
 From the clone:
 
 ```sh
